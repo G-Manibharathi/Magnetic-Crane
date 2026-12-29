@@ -383,34 +383,35 @@
       crane.headY = RAIL_Y + Math.cos(crane.angle) * crane.cableLen;
     }
 
-    // Attach / attract nearby items when magnet is on
+    // Distance-based magnetic attraction pulling all nearby cargo toward the magnet
     if (crane.magnetOn && !crane.attached) {
-      let best = null;
-      let bestDist = 72;
+      const magnetRadius = 145;
       for (const obj of items) {
         const dx = crane.headX - obj.x;
-        const dy = crane.headY - (obj.y - obj.h * 0.25);
+        const dy = (crane.headY + obj.h * 0.45) - obj.y;
         const dist = Math.hypot(dx, dy);
-        if (dist < bestDist) {
-          bestDist = dist;
-          best = obj;
-        }
-      }
-      if (best) {
-        const dx = crane.headX - best.x;
-        const dy = crane.headY + best.h * 0.45 - best.y;
-        const dist = Math.hypot(dx, dy);
+
         if (dist < 28) {
-          best.attached = true;
-          crane.attached = best;
-          best.dropStartY = best.y;
-          addParticles(crane.headX, crane.headY + 8, "#38bdf8", 10, 110);
+          obj.attached = true;
+          crane.attached = obj;
+          obj.dropStartY = obj.y;
+          obj.vx = 0;
+          obj.vy = 0;
+          obj.angVel = 0;
+          addParticles(crane.headX, crane.headY + 8, "#38bdf8", 12, 120);
           playTone(520, 0.08, "square", 0.05, 760);
           updateHUD();
-        } else {
-          const pull = 360 / best.mass;
-          best.vx += (dx / dist) * pull * dt;
-          best.vy += (dy / dist) * pull * dt;
+          break;
+        }
+
+        if (dist < magnetRadius && dist > 0.001) {
+          const strength = 1 - dist / magnetRadius;
+          // Stronger pull as distance decreases (quadratic falloff), scaled by mass
+          const force = (260 + 1150 * strength * strength) / obj.mass;
+          obj.vx += (dx / dist) * force * dt;
+          obj.vy += (dy / dist) * force * dt;
+          // Gentle rotational alignment toward the magnet
+          obj.angVel += (dx * 0.04 * strength) * dt;
         }
       }
     }
@@ -990,6 +991,26 @@
   }
 
   function drawItems() {
+    // Visual magnetic attraction lines for cargo inside the field
+    if (crane.magnetOn && !crane.attached) {
+      const magnetRadius = 145;
+      ctx.save();
+      for (const obj of items) {
+        const dist = Math.hypot(crane.headX - obj.x, (crane.headY + obj.h * 0.45) - obj.y);
+        if (dist < magnetRadius) {
+          const strength = 1 - dist / magnetRadius;
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.15 + strength * 0.6})`;
+          ctx.lineWidth = 1.2 + strength * 2.4;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.moveTo(crane.headX, crane.headY + 12);
+          ctx.lineTo(obj.x, obj.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     for (const obj of items) {
       ctx.save();
       ctx.translate(obj.x, obj.y);
