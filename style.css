@@ -87,6 +87,16 @@ html, body {
   letter-spacing: 2px;
 }
 
+.stat .value.low-time {
+  color: #ef4444;
+  animation: timerPulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes timerPulse {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0.65; transform: scale(1.06); }
+}
+
 .magnet-pill {
   display: inline-flex;
   align-items: center;

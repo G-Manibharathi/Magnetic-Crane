@@ -480,6 +480,7 @@
     bestVal.textContent = bestScore;
     levelVal.textContent = level;
     timeVal.textContent = Math.max(0, Math.ceil(timeLeft));
+    timeVal.classList.toggle("low-time", state === "playing" && timeLeft <= 15);
     livesVal.textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(Math.max(0, 3 - lives));
     comboBadge.textContent = `x${combo}`;
 
@@ -1586,6 +1587,17 @@
     drawCrane();
     drawParticles();
     drawPopups();
+
+    // Level countdown timer progress bar along top edge
+    if (state === "playing" || state === "paused") {
+      const cfg = getLevelConfig(level);
+      const maxT = cfg ? cfg.time : 60;
+      const pct = Math.max(0, Math.min(1, timeLeft / maxT));
+      ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+      ctx.fillRect(0, 0, W, 6);
+      ctx.fillStyle = pct > 0.5 ? "#22c55e" : pct > 0.25 ? "#f59e0b" : "#ef4444";
+      ctx.fillRect(0, 0, W * pct, 6);
+    }
 
     // Level 1–5 instruction banners
     if (state === "playing" && level <= 5) {
