@@ -102,6 +102,20 @@
     // Moving vertical center gate
     { x: 471, y: 240, w: 18, h: 120, moveAxis: "y", baseY: 240, amp: 70, speed: 1.4, phase: 0.5 },
   ];
+  const level4Obstacles = [
+    ...baseObstacles,
+    { x: 471, y: FLOOR_Y - 150, w: 18, h: 150 },
+    { x: 250, y: 235, w: 115, h: 20 },
+    { x: 595, y: 235, w: 115, h: 20 },
+  ];
+  const level5Obstacles = [
+    ...baseObstacles,
+    // Combined static barriers (Level 2/4) + moving gates (Level 3)
+    { x: 471, y: FLOOR_Y - 140, w: 18, h: 140 },
+    { x: 245, y: 205, w: 110, h: 20, moveAxis: "x", baseX: 245, amp: 70, speed: 1.5, phase: 0 },
+    { x: 605, y: 205, w: 110, h: 20, moveAxis: "x", baseX: 605, amp: 70, speed: 1.7, phase: Math.PI },
+    { x: 471, y: 185, w: 18, h: 105, moveAxis: "y", baseY: 185, amp: 55, speed: 1.4, phase: 0.6 },
+  ];
   let obstacles = baseObstacles;
 
   // Input state
@@ -175,11 +189,17 @@
     level = lvl;
     levelDelivered = 0;
     combo = 1;
-    timeLeft = lvl <= 3 ? 90 : 60;
+    timeLeft = lvl <= 3 ? 90 : lvl === 4 ? 120 : lvl === 5 ? 120 : 60;
     spawnTimer = 1.2;
     screenShake = 0;
 
-    obstacles = (lvl === 2 ? level2Obstacles : lvl === 3 ? level3Obstacles : baseObstacles).map((o) => ({ ...o }));
+    const obsMap = {
+      2: level2Obstacles,
+      3: level3Obstacles,
+      4: level4Obstacles,
+      5: level5Obstacles,
+    };
+    obstacles = (obsMap[lvl] || baseObstacles).map((o) => ({ ...o }));
 
     crane.x = W / 2;
     crane.vx = 0;
@@ -206,6 +226,17 @@
       // Level 3 Moving Obstacles: 2 cargo, 2 targets
       spawnItem("steel", 665);
       spawnItem("copper", 295);
+    } else if (lvl === 4) {
+      // Level 4: 3 cargo (steel, copper, hazard), 120s timer
+      spawnItem("steel", 660);
+      spawnItem("copper", 295);
+      spawnItem("hazard", 345);
+    } else if (lvl === 5) {
+      // Level 5 Finale: Combined of all 4 levels (4 cargo, static + moving obstacles)
+      spawnItem("steel", 650);
+      spawnItem("copper", 265);
+      spawnItem("hazard", 695);
+      spawnItem("copper", 335);
     } else {
       spawnItem("steel", 270);
       spawnItem("copper", 670);
@@ -412,11 +443,11 @@
       return;
     }
 
-    if (level > 3) {
-      level = 4 + Math.floor(Math.max(0, sortedCount - 5) / 6);
+    if (level > 5) {
+      level = 6 + Math.floor(Math.max(0, sortedCount - 12) / 6);
     }
 
-    // Update moving obstacles (Level 3+)
+    // Update moving obstacles (Level 3, 5+)
     const tObs = performance.now() * 0.001;
     for (const obs of obstacles) {
       if (obs.moveAxis === "x") {
@@ -426,12 +457,12 @@
       }
     }
 
-    // Spawn timer (disabled during Levels 1–3)
-    if (level > 3) {
+    // Spawn timer (disabled during Levels 1–5)
+    if (level > 5) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnItem();
-        spawnTimer = Math.max(1.5, 3.2 - (level - 3) * 0.25);
+        spawnTimer = Math.max(1.5, 3.2 - (level - 5) * 0.25);
       }
     }
 
@@ -706,6 +737,14 @@
                 completeLevel();
                 return;
               }
+              if (level === 4 && levelDelivered >= 3) {
+                completeLevel();
+                return;
+              }
+              if (level === 5 && levelDelivered >= 4) {
+                completeLevel();
+                return;
+              }
               continue;
             } else if (obj.type === "hazard") {
               explodeAt(obj.x, obj.y, "TOO FAST! -1 LIFE");
@@ -729,7 +768,7 @@
               score += pts;
               addPopup(obj.x, FLOOR_Y - 36, `WRONG +${pts}`, "#f87171");
               playTone(170, 0.18, "sawtooth", 0.07, 110);
-              if (level <= 3) {
+              if (level <= 5) {
                 // Keep puzzle completable by respawning the misplaced crate
                 spawnItem(obj.type, obj.type === "steel" ? 650 : 305);
               }
@@ -1428,16 +1467,20 @@
     drawParticles();
     drawPopups();
 
-    // Level 1–3 instruction banners
-    if (state === "playing" && level <= 3) {
+    // Level 1–5 instruction banners
+    if (state === "playing" && level <= 5) {
       const bannerText = level === 1
         ? "TUTORIAL: Move with WASD / Arrows  •  Attract the steel crate  •  Lower gently into STEEL BAY  •  Space: Attract / Repel"
         : level === 2
           ? `LEVEL 2: Route both crates around the steel barriers  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`
-          : `LEVEL 3: Dodge the moving barriers!  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`;
+          : level === 3
+            ? `LEVEL 3: Dodge the moving barriers!  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`
+            : level === 4
+              ? `LEVEL 4: Deliver all 3 cargo in 120s!  •  Steel → Left  •  Hazard → Center  •  Copper → Right  (${levelDelivered}/3)`
+              : `LEVEL 5 FINALE: Combined Challenge! All barriers & cargo types  (${levelDelivered}/4)`;
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-      ctx.strokeStyle = level === 1 ? "#3b82f6" : level === 2 ? "#f59e0b" : "#f97316";
+      ctx.strokeStyle = level === 1 ? "#3b82f6" : level === 2 ? "#f59e0b" : level === 3 ? "#f97316" : level === 4 ? "#ef4444" : "#22c55e";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(140, 88, W - 280, 38, 10);
