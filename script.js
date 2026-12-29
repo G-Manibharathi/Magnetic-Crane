@@ -140,6 +140,8 @@
   let lives = 3;
   let spawnTimer = 0;
   let screenShake = 0;
+  let magnetActiveTimer = 0;
+  let magnetCooldownTimer = 0;
   let lastTime = 0;
   let muted = false;
 
@@ -250,6 +252,17 @@
       obstacles: level5Obstacles,
       spawns: [{ type: "steel", x: 650 }, { type: "copper", x: 265 }, { type: "hazard", x: 695 }, { type: "copper", x: 335 }],
     },
+    {
+      num: 6,
+      title: "LEVEL 6 — OVERHEAT",
+      subtitle: "4 targets with a 5-second magnet cooldown!",
+      objectives: ["Deliver all 4 cargo crates safely", "Magnet disables automatically after 5s of use", "Time your drops around the cooldown!"],
+      time: 120,
+      goal: 4,
+      color: "#a855f7",
+      obstacles: level5Obstacles,
+      spawns: [{ type: "steel", x: 650 }, { type: "copper", x: 265 }, { type: "hazard", x: 695 }, { type: "copper", x: 335 }],
+    },
   ];
 
   function getLevelConfig(lvl) {
@@ -286,6 +299,8 @@
     timeLeft = cfg ? cfg.time : 60;
     spawnTimer = 1.2;
     screenShake = 0;
+    magnetActiveTimer = 0;
+    magnetCooldownTimer = 0;
 
     obstacles = (cfg ? cfg.obstacles : baseObstacles).map((o) => ({ ...o }));
 
@@ -330,11 +345,11 @@
       bestScore = score;
       localStorage.setItem(STORAGE_KEY, String(bestScore));
     }
-    levelCompleteTitle.textContent = level === 5 ? "ALL 5 LEVELS CLEARED!" : `LEVEL ${level} COMPLETE`;
-    levelCompleteMsg.textContent = level === 5
+    levelCompleteTitle.textContent = level === 6 ? "ALL 6 LEVELS CLEARED!" : `LEVEL ${level} COMPLETE`;
+    levelCompleteMsg.textContent = level === 6
       ? `Congratulations! Time bonus: +${timeBonus} pts`
       : `Time bonus: +${timeBonus} pts (${Math.ceil(timeLeft)}s left)`;
-    nextLevelBtn.textContent = level === 5 ? "PLAY AGAIN" : "NEXT LEVEL";
+    nextLevelBtn.textContent = level === 6 ? "PLAY AGAIN" : "NEXT LEVEL";
     lcScore.textContent = score;
     lcLevel.textContent = level;
     lcBest.textContent = bestScore;
@@ -351,7 +366,7 @@
 
   function startNextLevel() {
     ensureAudio();
-    if (level >= 5) {
+    if (level >= 6) {
       resetGame();
       showLevelIntro(1);
     } else {
@@ -388,6 +403,10 @@
 
   function toggleMagnet() {
     if (state !== "playing") return;
+    if (magnetCooldownTimer > 0) {
+      playTone(140, 0.08, "sawtooth", 0.05, 110);
+      return;
+    }
     ensureAudio();
     crane.magnetOn = true;
     crane.magnetMode = crane.magnetMode === "attract" ? "repel" : "attract";
@@ -508,7 +527,9 @@
       }
     } else {
       magnetPill.classList.remove("active", "repel");
-      magnetText.textContent = "MAGNET OFF";
+      magnetText.textContent = magnetCooldownTimer > 0
+        ? `COOLDOWN ${magnetCooldownTimer.toFixed(1)}s`
+        : "MAGNET OFF";
     }
   }
 
@@ -522,8 +543,37 @@
       return;
     }
 
-    if (level > 5) {
-      level = 6 + Math.floor(Math.max(0, sortedCount - 12) / 6);
+    if (level > 6) {
+      level = 7 + Math.floor(Math.max(0, sortedCount - 16) / 6);
+    }
+
+    // Level 6 magnet cooldown: disables magnet for 2.5s after 5s of continuous use
+    if (level === 6) {
+      if (magnetCooldownTimer > 0) {
+        magnetCooldownTimer = Math.max(0, magnetCooldownTimer - dt);
+        if (magnetCooldownTimer === 0) {
+          crane.magnetOn = true;
+          magnetActiveTimer = 0;
+          addPopup(crane.headX, crane.headY - 24, "MAGNET READY", "#3b82f6");
+          playTone(440, 0.1, "triangle", 0.06, 620);
+        }
+      } else if (crane.magnetOn) {
+        magnetActiveTimer += dt;
+        if (magnetActiveTimer >= 5) {
+          magnetActiveTimer = 0;
+          magnetCooldownTimer = 2.5;
+          crane.magnetOn = false;
+          if (crane.attached) {
+            const obj = crane.attached;
+            obj.vx = crane.vx * 0.45;
+            obj.vy = 20;
+            obj.attached = false;
+            crane.attached = null;
+          }
+          addPopup(crane.headX, crane.headY - 24, "OVERHEAT! 2.5s", "#ef4444");
+          playTone(180, 0.25, "sawtooth", 0.09, 95);
+        }
+      }
     }
 
     // Update moving obstacles (Level 3, 5+)
@@ -536,12 +586,12 @@
       }
     }
 
-    // Spawn timer (disabled during Levels 1–5)
-    if (level > 5) {
+    // Spawn timer (disabled during Levels 1–6)
+    if (level > 6) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnItem();
-        spawnTimer = Math.max(1.5, 3.2 - (level - 5) * 0.25);
+        spawnTimer = Math.max(1.5, 3.2 - (level - 6) * 0.25);
       }
     }
 
@@ -823,6 +873,10 @@
                 return;
               }
               if (level === 5 && levelDelivered >= 4) {
+                completeLevel();
+                return;
+              }
+              if (level === 6 && levelDelivered >= 4) {
                 completeLevel();
                 return;
               }
