@@ -321,16 +321,16 @@
   function completeLevel() {
     state = "levelComplete";
     crane.attached = null;
+    const timeBonus = Math.max(0, Math.ceil(timeLeft)) * 10;
+    score += timeBonus;
     if (score > bestScore) {
       bestScore = score;
       localStorage.setItem(STORAGE_KEY, String(bestScore));
     }
     levelCompleteTitle.textContent = level === 5 ? "ALL 5 LEVELS CLEARED!" : `LEVEL ${level} COMPLETE`;
-    levelCompleteMsg.textContent = level === 1
-      ? "Tutorial cleared! Ready for the full sorting shift?"
-      : level === 5
-        ? "Congratulations! You mastered Magnetic Crane."
-        : "Great shift! Ready for the next level?";
+    levelCompleteMsg.textContent = level === 5
+      ? `Congratulations! Time bonus: +${timeBonus} pts`
+      : `Time bonus: +${timeBonus} pts (${Math.ceil(timeLeft)}s left)`;
     nextLevelBtn.textContent = level === 5 ? "PLAY AGAIN" : "NEXT LEVEL";
     lcScore.textContent = score;
     lcLevel.textContent = level;
@@ -446,6 +446,7 @@
       mass: type === "steel" ? 1.45 : type === "hazard" ? 1.1 : isGold ? 0.9 : 1.05,
       restitution: type === "steel" ? 0.2 : type === "hazard" ? 0.28 : 0.25,
       friction: type === "steel" ? 0.78 : 0.84,
+      durability: 100,
       value: isGold ? 250 : type === "hazard" ? 180 : 120,
       attached: false,
       dropStartY: FLOOR_Y,
@@ -779,13 +780,15 @@
           if (bin.id === obj.type) {
             if (impactSpeed <= safeSpeed) {
               // Lock cargo smoothly into its matching glowing delivery zone
-              const pts = obj.value * combo;
+              const basePts = obj.value * combo;
+              const durabilityBonus = Math.round(obj.durability * 1.5);
+              const pts = basePts + durabilityBonus;
               score += pts;
               sortedCount += 1;
               levelDelivered += 1;
               combo = Math.min(5, combo + 1);
               addParticles(obj.x, FLOOR_Y - 12, bin.accent, 22, 185);
-              addPopup(obj.x, FLOOR_Y - 38, `LOCKED +${pts}`, bin.accent);
+              addPopup(obj.x, FLOOR_Y - 40, `LOCKED +${pts} (${Math.round(obj.durability)}%)`, bin.accent);
               playTone(440 + combo * 55, 0.14, "triangle", 0.08, 660 + combo * 75);
               if (obj.isGold) timeLeft = Math.min(99, timeLeft + 5);
               items.splice(i, 1);
@@ -852,6 +855,8 @@
         }
 
         if (impactSpeed > 120) {
+          const dmg = Math.min(35, (impactSpeed - 120) * 0.08);
+          obj.durability = Math.max(20, obj.durability - dmg);
           addParticles(obj.x, FLOOR_Y - 2, "#cbd5e1", 6, 80);
           playTone(120, 0.06, "triangle", 0.04, 70);
         }
@@ -1260,6 +1265,16 @@
       ctx.lineTo(0, 5);
       ctx.stroke();
       ctx.restore();
+
+      // Cargo durability bar (shown once damaged below 100%)
+      if (obj.durability < 99.5) {
+        const bw = 38;
+        const pct = Math.max(0, obj.durability / 100);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
+        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
+      }
     }
 
     // Glowing braided magnet cable
@@ -1275,6 +1290,16 @@
       ctx.lineTo(crane.headX, crane.headY - 8);
       ctx.stroke();
       ctx.restore();
+
+      // Cargo durability bar (shown once damaged below 100%)
+      if (obj.durability < 99.5) {
+        const bw = 38;
+        const pct = Math.max(0, obj.durability / 100);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
+        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
+      }
     }
 
     // Inner steel cable core
@@ -1411,6 +1436,16 @@
       ctx.arc(x2, y2 + 2, 4.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+
+      // Cargo durability bar (shown once damaged below 100%)
+      if (obj.durability < 99.5) {
+        const bw = 38;
+        const pct = Math.max(0, obj.durability / 100);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
+        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
+      }
     }
   }
 
@@ -1440,6 +1475,16 @@
         }
       }
       ctx.restore();
+
+      // Cargo durability bar (shown once damaged below 100%)
+      if (obj.durability < 99.5) {
+        const bw = 38;
+        const pct = Math.max(0, obj.durability / 100);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
+        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
+      }
     }
 
     for (const obj of items) {
@@ -1489,6 +1534,16 @@
       }
 
       ctx.restore();
+
+      // Cargo durability bar (shown once damaged below 100%)
+      if (obj.durability < 99.5) {
+        const bw = 38;
+        const pct = Math.max(0, obj.durability / 100);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
+        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
+      }
     }
   }
 
@@ -1557,6 +1612,16 @@
       ctx.textAlign = "center";
       ctx.fillText(bannerText, W / 2, 112);
       ctx.restore();
+
+      // Cargo durability bar (shown once damaged below 100%)
+      if (obj.durability < 99.5) {
+        const bw = 38;
+        const pct = Math.max(0, obj.durability / 100);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
+        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
+      }
     }
 
     ctx.restore();
