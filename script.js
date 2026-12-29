@@ -903,7 +903,7 @@
               score += pts;
               addPopup(obj.x, FLOOR_Y - 36, `WRONG +${pts}`, "#f87171");
               playTone(170, 0.18, "sawtooth", 0.07, 110);
-              if (level <= 5) {
+              if (level <= 6) {
                 // Keep puzzle completable by respawning the misplaced crate
                 spawnItem(obj.type, obj.type === "steel" ? 650 : 305);
               }
@@ -1665,8 +1665,8 @@
       ctx.fillRect(0, 0, W * pct, 6);
     }
 
-    // Level 1–5 instruction banners
-    if (state === "playing" && level <= 5) {
+    // Level 1–6 instruction banners
+    if (state === "playing" && level <= 6) {
       const bannerText = level === 1
         ? "TUTORIAL: Move with WASD / Arrows  •  Attract the steel crate  •  Lower gently into STEEL BAY  •  Space: Attract / Repel"
         : level === 2
@@ -1675,10 +1675,12 @@
             ? `LEVEL 3: Dodge the moving barriers!  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`
             : level === 4
               ? `LEVEL 4: Deliver all 3 cargo in 120s!  •  Steel → Left  •  Hazard → Center  •  Copper → Right  (${levelDelivered}/3)`
-              : `LEVEL 5 FINALE: Combined Challenge! All barriers & cargo types  (${levelDelivered}/4)`;
+              : level === 5
+                ? `LEVEL 5 FINALE: Combined Challenge! All barriers & cargo types  (${levelDelivered}/4)`
+                : `LEVEL 6 OVERHEAT: 4 targets  •  Magnet cools down after 5s!  (${levelDelivered}/4)`;
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-      ctx.strokeStyle = level === 1 ? "#3b82f6" : level === 2 ? "#f59e0b" : level === 3 ? "#f97316" : level === 4 ? "#ef4444" : "#22c55e";
+      ctx.strokeStyle = level === 1 ? "#3b82f6" : level === 2 ? "#f59e0b" : level === 3 ? "#f97316" : level === 4 ? "#ef4444" : level === 5 ? "#22c55e" : "#a855f7";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(140, 88, W - 280, 38, 10);
