@@ -4,7 +4,7 @@
 
   const W = canvas.width;
   const H = canvas.height;
-  const FLOOR_Y = 486;
+  const FLOOR_Y = 468;
   const RAIL_Y = 66;
 
   // UI elements
@@ -532,64 +532,123 @@
   }
 
   function drawBackground() {
-    // Sky / warehouse gradient
+    // Deep industrial sky / warehouse interior gradient
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "#121b26");
-    g.addColorStop(0.55, "#1f2b3a");
-    g.addColorStop(1, "#2a2324");
+    g.addColorStop(0, "#101720");
+    g.addColorStop(0.42, "#1c2735");
+    g.addColorStop(0.78, "#2b2524");
+    g.addColorStop(1, "#1e1a1a");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle overhead beams
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+    // Warm industrial skylight glow from upper windows
+    const glow = ctx.createRadialGradient(W * 0.5, 110, 40, W * 0.5, 220, 460);
+    glow.addColorStop(0, "rgba(245, 179, 1, 0.12)");
+    glow.addColorStop(0.6, "rgba(245, 158, 11, 0.04)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, FLOOR_Y);
+
+    // Distant factory skyline (smokestacks, silos, warehouse roofs)
+    ctx.fillStyle = "rgba(11, 16, 23, 0.55)";
+    ctx.fillRect(0, 310, W, FLOOR_Y - 310);
+    // Silos
+    ctx.fillRect(60, 235, 58, 90);
+    ctx.fillRect(128, 255, 44, 70);
+    // Smokestacks
+    ctx.fillRect(745, 175, 22, 145);
+    ctx.fillRect(790, 200, 18, 120);
+    // Sawtooth roof silhouette
+    ctx.beginPath();
+    ctx.moveTo(240, 310);
+    for (let x = 240; x < 680; x += 88) {
+      ctx.lineTo(x + 60, 255);
+      ctx.lineTo(x + 88, 310);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing factory windows in the background
+    ctx.fillStyle = "rgba(245, 179, 1, 0.09)";
+    for (let x = 44; x < W - 40; x += 150) {
+      for (let row = 0; row < 2; row++) {
+        ctx.fillRect(x, 342 + row * 36, 56, 22);
+      }
+    }
+
+    // Steel warehouse wall columns & X-bracing trusses
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.1)";
     ctx.lineWidth = 3;
-    for (let x = 0; x <= W; x += 120) {
+    for (let x = 0; x <= W; x += 160) {
       ctx.beginPath();
       ctx.moveTo(x, RAIL_Y);
-      ctx.lineTo(x + 60, FLOOR_Y);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x + 60, RAIL_Y);
       ctx.lineTo(x, FLOOR_Y);
       ctx.stroke();
+
+      if (x < W) {
+        ctx.beginPath();
+        ctx.moveTo(x, RAIL_Y);
+        ctx.lineTo(x + 160, FLOOR_Y);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x + 160, RAIL_Y);
+        ctx.lineTo(x, FLOOR_Y);
+        ctx.stroke();
+      }
     }
 
-    // Horizon industrial silhouette
-    ctx.fillStyle = "rgba(12, 17, 24, 0.45)";
-    ctx.fillRect(0, 320, W, 170);
-    ctx.fillStyle = "rgba(245, 179, 1, 0.05)";
-    for (let x = 40; x < W; x += 180) {
-      ctx.fillRect(x, 355, 64, 34);
+    // Overhead hanging lamps with subtle light cones
+    const lamps = [180, 480, 780];
+    for (const lx of lamps) {
+      ctx.fillStyle = "rgba(253, 224, 71, 0.045)";
+      ctx.beginPath();
+      ctx.moveTo(lx - 18, RAIL_Y + 12);
+      ctx.lineTo(lx + 18, RAIL_Y + 12);
+      ctx.lineTo(lx + 125, FLOOR_Y);
+      ctx.lineTo(lx - 125, FLOOR_Y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(lx - 18, RAIL_Y, 36, 10);
+      ctx.fillStyle = "#fde68a";
+      ctx.fillRect(lx - 12, RAIL_Y + 10, 24, 3);
     }
 
-    // Gantry rail
-    ctx.fillStyle = "#2b3847";
-    ctx.fillRect(0, RAIL_Y - 22, W, 22);
-    ctx.fillStyle = "#4b5e75";
+    // Gantry rail beam
+    ctx.fillStyle = "#263240";
+    ctx.fillRect(0, RAIL_Y - 24, W, 24);
+    ctx.fillStyle = "#52657c";
     ctx.fillRect(0, RAIL_Y - 6, W, 6);
 
-    // Hazard stripe on rail
+    // Hazard stripe on gantry rail
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, RAIL_Y - 22, W, 7);
+    ctx.rect(0, RAIL_Y - 24, W, 8);
     ctx.clip();
     ctx.fillStyle = "#f5b301";
-    for (let x = -20; x < W + 20; x += 28) {
+    for (let x = -24; x < W + 24; x += 28) {
       ctx.beginPath();
-      ctx.moveTo(x, RAIL_Y - 22);
-      ctx.lineTo(x + 12, RAIL_Y - 22);
-      ctx.lineTo(x + 4, RAIL_Y - 15);
-      ctx.lineTo(x - 8, RAIL_Y - 15);
+      ctx.moveTo(x, RAIL_Y - 24);
+      ctx.lineTo(x + 12, RAIL_Y - 24);
+      ctx.lineTo(x + 4, RAIL_Y - 16);
+      ctx.lineTo(x - 8, RAIL_Y - 16);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
 
-    // Concrete floor
-    ctx.fillStyle = "#1a222c";
+    // Concrete floor & curb edge
+    ctx.fillStyle = "#182029";
     ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-    ctx.fillStyle = "#334155";
+    ctx.fillStyle = "#3b4a5c";
     ctx.fillRect(0, FLOOR_Y, W, 4);
+
+    // Subtle yellow safety stripe along floor edge
+    ctx.fillStyle = "rgba(245, 179, 1, 0.35)";
+    for (let x = 0; x < W; x += 48) {
+      ctx.fillRect(x, FLOOR_Y + 4, 24, 3);
+    }
   }
 
   function drawBins() {
