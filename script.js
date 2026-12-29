@@ -1332,16 +1332,6 @@
       ctx.lineTo(0, 5);
       ctx.stroke();
       ctx.restore();
-
-      // Cargo durability bar (shown once damaged below 100%)
-      if (obj.durability < 99.5) {
-        const bw = 38;
-        const pct = Math.max(0, obj.durability / 100);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
-        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
-      }
     }
 
     // Glowing braided magnet cable
@@ -1357,16 +1347,6 @@
       ctx.lineTo(crane.headX, crane.headY - 8);
       ctx.stroke();
       ctx.restore();
-
-      // Cargo durability bar (shown once damaged below 100%)
-      if (obj.durability < 99.5) {
-        const bw = 38;
-        const pct = Math.max(0, obj.durability / 100);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
-        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
-      }
     }
 
     // Inner steel cable core
@@ -1503,16 +1483,6 @@
       ctx.arc(x2, y2 + 2, 4.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-
-      // Cargo durability bar (shown once damaged below 100%)
-      if (obj.durability < 99.5) {
-        const bw = 38;
-        const pct = Math.max(0, obj.durability / 100);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
-        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
-      }
     }
   }
 
@@ -1542,16 +1512,6 @@
         }
       }
       ctx.restore();
-
-      // Cargo durability bar (shown once damaged below 100%)
-      if (obj.durability < 99.5) {
-        const bw = 38;
-        const pct = Math.max(0, obj.durability / 100);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
-        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
-      }
     }
 
     for (const obj of items) {
@@ -1692,16 +1652,6 @@
       ctx.textAlign = "center";
       ctx.fillText(bannerText, W / 2, 112);
       ctx.restore();
-
-      // Cargo durability bar (shown once damaged below 100%)
-      if (obj.durability < 99.5) {
-        const bw = 38;
-        const pct = Math.max(0, obj.durability / 100);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw, 5);
-        ctx.fillStyle = pct > 0.6 ? "#22c55e" : pct > 0.35 ? "#f59e0b" : "#ef4444";
-        ctx.fillRect(obj.x - bw / 2, obj.y - obj.h / 2 - 12, bw * pct, 5);
-      }
     }
 
     ctx.restore();
