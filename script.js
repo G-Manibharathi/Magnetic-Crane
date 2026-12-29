@@ -531,22 +531,33 @@
         // Check if inside a drop bay
         const bin = bins.find((b) => obj.x >= b.x + 8 && obj.x <= b.x + b.w - 8);
         if (bin) {
-          // Hazard dropped too hard!
-          if (obj.type === "hazard" && impactSpeed > 340) {
-            explodeAt(obj.x, obj.y, "HARD DROP! -1 LIFE");
-            items.splice(i, 1);
-            continue;
-          }
-
+          const safeSpeed = obj.type === "hazard" ? 340 : 420;
           if (bin.id === obj.type) {
-            const pts = obj.value * combo;
-            score += pts;
-            sortedCount += 1;
-            combo = Math.min(5, combo + 1);
-            addParticles(obj.x, FLOOR_Y - 10, bin.accent, 18, 170);
-            addPopup(obj.x, FLOOR_Y - 36, `+${pts}`, bin.accent);
-            playTone(440 + combo * 55, 0.14, "triangle", 0.08, 660 + combo * 75);
-            if (obj.isGold) timeLeft = Math.min(99, timeLeft + 5);
+            if (impactSpeed <= safeSpeed) {
+              // Lock cargo smoothly into its matching glowing delivery zone
+              const pts = obj.value * combo;
+              score += pts;
+              sortedCount += 1;
+              combo = Math.min(5, combo + 1);
+              addParticles(obj.x, FLOOR_Y - 12, bin.accent, 22, 185);
+              addPopup(obj.x, FLOOR_Y - 38, `LOCKED +${pts}`, bin.accent);
+              playTone(440 + combo * 55, 0.14, "triangle", 0.08, 660 + combo * 75);
+              if (obj.isGold) timeLeft = Math.min(99, timeLeft + 5);
+              items.splice(i, 1);
+              updateHUD();
+              continue;
+            } else if (obj.type === "hazard") {
+              explodeAt(obj.x, obj.y, "TOO FAST! -1 LIFE");
+              items.splice(i, 1);
+              continue;
+            } else {
+              // Too fast for safe lock: bounce out with warning
+              obj.vy = -Math.max(180, impactSpeed * 0.42);
+              addParticles(obj.x, FLOOR_Y - 4, "#fbbf24", 10, 120);
+              addPopup(obj.x, FLOOR_Y - 34, "TOO FAST!", "#fbbf24");
+              playTone(210, 0.12, "square", 0.05, 140);
+              continue;
+            }
           } else {
             // Wrong bin
             if (obj.type === "hazard") {
@@ -558,10 +569,10 @@
               addPopup(obj.x, FLOOR_Y - 36, `WRONG +${pts}`, "#f87171");
               playTone(170, 0.18, "sawtooth", 0.07, 110);
             }
+            items.splice(i, 1);
+            updateHUD();
+            continue;
           }
-          items.splice(i, 1);
-          updateHUD();
-          continue;
         }
 
         // Dropped hard on concrete floor
@@ -807,15 +818,34 @@
   }
 
   function drawBins() {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005);
+
     for (const b of bins) {
+      const hasMatchingLoad = crane.attached && crane.attached.type === b.id;
+      const glowAlpha = hasMatchingLoad ? 0.34 + pulse * 0.22 : 0.14 + pulse * 0.08;
+
+      // Glowing vertical zone beacon above delivery bay
+      const zoneGlow = ctx.createLinearGradient(0, b.y - 68, 0, b.y);
+      zoneGlow.addColorStop(0, "rgba(0, 0, 0, 0)");
+      zoneGlow.addColorStop(1, b.accent);
+      ctx.save();
+      ctx.globalAlpha = glowAlpha;
+      ctx.fillStyle = zoneGlow;
+      ctx.fillRect(b.x + 6, b.y - 68, b.w - 12, 68);
+      ctx.restore();
+
       // Bay floor highlight
       ctx.fillStyle = b.color;
       ctx.fillRect(b.x, b.y, b.w, b.h);
 
-      // Border
+      // Glowing border
+      ctx.save();
       ctx.strokeStyle = b.accent;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = hasMatchingLoad ? 4 : 3;
+      ctx.shadowColor = b.accent;
+      ctx.shadowBlur = hasMatchingLoad ? 18 : 9;
       ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
+      ctx.restore();
 
       // Opening lip
       ctx.fillStyle = "#0e131a";
