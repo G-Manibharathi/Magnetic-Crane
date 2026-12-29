@@ -78,13 +78,23 @@
     },
   ];
 
-  // Solid industrial obstacles (steel bumper barriers separating bays)
-  const obstacles = [
+  // Solid industrial obstacles (configured per level)
+  const baseObstacles = [
     { x: 194, y: FLOOR_Y - 58, w: 18, h: 58 },
     { x: 377, y: FLOOR_Y - 58, w: 18, h: 58 },
     { x: 565, y: FLOOR_Y - 58, w: 18, h: 58 },
     { x: 748, y: FLOOR_Y - 58, w: 18, h: 58 },
   ];
+  const level2Obstacles = [
+    ...baseObstacles,
+    // Tall mid-yard divider requiring careful routing over/around
+    { x: 471, y: FLOOR_Y - 190, w: 18, h: 190 },
+    // Mid-air steel girders creating routing choke points
+    { x: 255, y: 270, w: 105, h: 20 },
+    { x: 600, y: 250, w: 105, h: 20 },
+    { x: 405, y: 175, w: 150, h: 18 },
+  ];
+  let obstacles = baseObstacles;
 
   // Input state
   const keys = { left: false, right: false, up: false, down: false };
@@ -93,6 +103,7 @@
   let state = "start"; // start | playing | paused | gameover
   let score = 0;
   let sortedCount = 0;
+  let levelDelivered = 0;
   let combo = 1;
   let level = 1;
   let timeLeft = 60;
@@ -154,14 +165,17 @@
 
   function setupLevel(lvl) {
     level = lvl;
+    levelDelivered = 0;
     combo = 1;
-    timeLeft = lvl === 1 ? 90 : 60;
+    timeLeft = lvl === 1 ? 90 : lvl === 2 ? 90 : 60;
     spawnTimer = 1.2;
     screenShake = 0;
 
+    obstacles = lvl === 2 ? level2Obstacles : baseObstacles;
+
     crane.x = W / 2;
     crane.vx = 0;
-    crane.cableLen = 140;
+    crane.cableLen = lvl === 2 ? 105 : 140;
     crane.angle = 0;
     crane.angleVel = 0;
     crane.magnetOn = true;
@@ -176,6 +190,10 @@
     if (lvl === 1) {
       // Level 1 Tutorial: single target steel crate
       spawnItem("steel", 310);
+    } else if (lvl === 2) {
+      // Level 2 Routing Puzzle: 2 cargo, 2 targets, more static obstacles
+      spawnItem("steel", 650);
+      spawnItem("copper", 305);
     } else {
       spawnItem("steel", 270);
       spawnItem("copper", 670);
@@ -384,12 +402,12 @@
 
     level = 1 + Math.floor(sortedCount / 6);
 
-    // Spawn timer (disabled during Level 1 tutorial)
-    if (level > 1) {
+    // Spawn timer (disabled during Level 1 tutorial and Level 2 puzzle)
+    if (level > 2) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnItem();
-        spawnTimer = Math.max(1.5, 3.2 - (level - 1) * 0.25);
+        spawnTimer = Math.max(1.5, 3.2 - (level - 2) * 0.25);
       }
     }
 
@@ -584,6 +602,7 @@
               const pts = obj.value * combo;
               score += pts;
               sortedCount += 1;
+              levelDelivered += 1;
               combo = Math.min(5, combo + 1);
               addParticles(obj.x, FLOOR_Y - 12, bin.accent, 22, 185);
               addPopup(obj.x, FLOOR_Y - 38, `LOCKED +${pts}`, bin.accent);
@@ -591,7 +610,11 @@
               if (obj.isGold) timeLeft = Math.min(99, timeLeft + 5);
               items.splice(i, 1);
               updateHUD();
-              if (level === 1 && sortedCount >= 1) {
+              if (level === 1 && levelDelivered >= 1) {
+                completeLevel();
+                return;
+              }
+              if (level === 2 && levelDelivered >= 2) {
                 completeLevel();
                 return;
               }
@@ -1271,25 +1294,24 @@
     drawParticles();
     drawPopups();
 
-    // Level 1 tutorial instruction banner
-    if (state === "playing" && level === 1) {
+    // Level 1 & Level 2 instruction banners
+    if (state === "playing" && (level === 1 || level === 2)) {
+      const bannerText = level === 1
+        ? "TUTORIAL: Move with WASD / Arrows  •  Attract the steel crate  •  Lower gently into STEEL BAY  •  Space: Attract / Repel"
+        : `LEVEL 2: Route both crates around the steel barriers  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`;
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-      ctx.strokeStyle = "#3b82f6";
+      ctx.strokeStyle = level === 1 ? "#3b82f6" : "#f59e0b";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(150, 88, W - 300, 38, 10);
+      ctx.roundRect(140, 88, W - 280, 38, 10);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#e0f2fe";
       ctx.font = "700 13px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(
-        "TUTORIAL: Move with WASD / Arrows  •  Attract the steel crate  •  Lower gently into STEEL BAY  •  Space: Attract / Repel",
-        W / 2,
-        112
-      );
+      ctx.fillText(bannerText, W / 2, 112);
       ctx.restore();
     }
 
