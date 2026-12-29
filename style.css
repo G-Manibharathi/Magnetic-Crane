@@ -394,6 +394,8 @@ kbd {
 .pad-btn:active, .magnet-btn:active {
   transform: scale(0.95);
   background: #243244;
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(245, 179, 1, 0.3);
 }
 
 @media (max-width: 640px) {
@@ -406,5 +408,14 @@ kbd {
   }
   .panel h1 {
     font-size: 24px;
+  }
+  .pad-btn {
+    width: 48px;
+    height: 44px;
+  }
+  .magnet-btn {
+    height: 44px;
+    padding: 0 16px;
+    font-size: 13px;
   }
 }
