@@ -125,7 +125,8 @@
     maxLen: 380,
     angle: 0,
     angleVel: 0,
-    magnetOn: false,
+    magnetOn: true,
+    magnetMode: "attract", // attract | repel
     attached: null,
     headX: W / 2,
     headY: RAIL_Y + 150,
@@ -150,7 +151,8 @@
     crane.cableLen = 140;
     crane.angle = 0;
     crane.angleVel = 0;
-    crane.magnetOn = false;
+    crane.magnetOn = true;
+    crane.magnetMode = "attract";
     crane.attached = null;
 
     items = [];
@@ -205,19 +207,22 @@
   function toggleMagnet() {
     if (state !== "playing") return;
     ensureAudio();
-    crane.magnetOn = !crane.magnetOn;
-    if (crane.magnetOn) {
-      playTone(220, 0.11, "triangle", 0.08, 360);
+    crane.magnetOn = true;
+    crane.magnetMode = crane.magnetMode === "attract" ? "repel" : "attract";
+
+    if (crane.magnetMode === "attract") {
+      playTone(220, 0.11, "triangle", 0.08, 380);
     } else {
-      playTone(280, 0.09, "triangle", 0.06, 130);
+      playTone(340, 0.12, "sawtooth", 0.06, 150);
       if (crane.attached) {
         const obj = crane.attached;
         const swingTangential = crane.angleVel * crane.cableLen;
         obj.vx = crane.vx * 0.55 + swingTangential * 0.75;
-        obj.vy = 20;
-        obj.angVel = crane.angleVel * 0.9;
+        obj.vy = 260 / obj.mass;
+        obj.angVel = crane.angleVel * 1.1;
         obj.attached = false;
         crane.attached = null;
+        addParticles(crane.headX, crane.headY + 14, "#fb7185", 14, 150);
       }
     }
     updateHUD();
@@ -299,10 +304,17 @@
     comboBadge.textContent = `x${combo}`;
 
     if (crane.magnetOn) {
-      magnetPill.classList.add("active");
-      magnetText.textContent = crane.attached ? "LOAD LOCKED" : "MAGNET ON";
+      if (crane.magnetMode === "repel") {
+        magnetPill.classList.remove("active");
+        magnetPill.classList.add("repel");
+        magnetText.textContent = "REPEL MODE";
+      } else {
+        magnetPill.classList.remove("repel");
+        magnetPill.classList.add("active");
+        magnetText.textContent = crane.attached ? "LOAD LOCKED" : "ATTRACT MODE";
+      }
     } else {
-      magnetPill.classList.remove("active");
+      magnetPill.classList.remove("active", "repel");
       magnetText.textContent = "MAGNET OFF";
     }
   }
@@ -383,15 +395,17 @@
       crane.headY = RAIL_Y + Math.cos(crane.angle) * crane.cableLen;
     }
 
-    // Distance-based magnetic attraction pulling all nearby cargo toward the magnet
+    // Distance-based magnetic attraction / repulsion force
     if (crane.magnetOn && !crane.attached) {
-      const magnetRadius = 145;
+      const magnetRadius = 155;
+      const isRepel = crane.magnetMode === "repel";
+
       for (const obj of items) {
         const dx = crane.headX - obj.x;
         const dy = (crane.headY + obj.h * 0.45) - obj.y;
         const dist = Math.hypot(dx, dy);
 
-        if (dist < 28) {
+        if (!isRepel && dist < 28) {
           obj.attached = true;
           crane.attached = obj;
           obj.dropStartY = obj.y;
@@ -406,12 +420,13 @@
 
         if (dist < magnetRadius && dist > 0.001) {
           const strength = 1 - dist / magnetRadius;
-          // Stronger pull as distance decreases (quadratic falloff), scaled by mass
-          const force = (260 + 1150 * strength * strength) / obj.mass;
+          // Stronger force as distance decreases (quadratic falloff), scaled by mass
+          const dir = isRepel ? -1 : 1;
+          const force = (dir * (300 + 1250 * strength * strength)) / obj.mass;
           obj.vx += (dx / dist) * force * dt;
           obj.vy += (dy / dist) * force * dt;
-          // Gentle rotational alignment toward the magnet
-          obj.angVel += (dx * 0.04 * strength) * dt;
+          // Gentle rotational response to the magnetic field
+          obj.angVel += (dir * dx * 0.045 * strength) * dt;
         }
       }
     }
@@ -832,9 +847,13 @@
     ctx.strokeStyle = "#94a3b8";
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    const isRepel = crane.magnetMode === "repel";
+    const fieldRgb = isRepel ? "251, 113, 133" : "56, 189, 248";
+    const fieldHex = isRepel ? "#fb7185" : "#38bdf8";
+
     // Moving cable coils on drum
     const coilOffset = ((drumSpin % 6) + 6) % 6;
-    ctx.strokeStyle = crane.magnetOn ? "#38bdf8" : "#cbd5e1";
+    ctx.strokeStyle = crane.magnetOn ? fieldHex : "#cbd5e1";
     ctx.lineWidth = 1.4;
     for (let cx = -12 + coilOffset; cx <= 12; cx += 6) {
       ctx.beginPath();
@@ -886,9 +905,9 @@
     if (crane.magnetOn) {
       const glowPulse = 0.5 + 0.5 * Math.sin(now * 0.015);
       ctx.save();
-      ctx.strokeStyle = `rgba(56, 189, 248, ${0.3 + glowPulse * 0.35})`;
+      ctx.strokeStyle = `rgba(${fieldRgb}, ${0.3 + glowPulse * 0.35})`;
       ctx.lineWidth = 9;
-      ctx.shadowColor = "#38bdf8";
+      ctx.shadowColor = fieldHex;
       ctx.shadowBlur = 14;
       ctx.beginPath();
       ctx.moveTo(tx, RAIL_Y - 11);
@@ -898,20 +917,21 @@
     }
 
     // Inner steel cable core
-    ctx.strokeStyle = crane.magnetOn ? "#e0f2fe" : "#cbd5e1";
+    ctx.strokeStyle = crane.magnetOn ? (isRepel ? "#ffe4e6" : "#e0f2fe") : "#cbd5e1";
     ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(tx, RAIL_Y - 11);
     ctx.lineTo(crane.headX, crane.headY - 8);
     ctx.stroke();
 
-    // Animated energy pulse traveling down cable when magnet is ON
+    // Animated energy pulse traveling down (attract) or up (repel) the cable
     if (crane.magnetOn) {
-      const t = (now * 0.0022) % 1;
+      const rawT = (now * 0.0022) % 1;
+      const t = isRepel ? 1 - rawT : rawT;
       const px = tx + (crane.headX - tx) * t;
       const py = (RAIL_Y - 11) + (crane.headY - 8 - (RAIL_Y - 11)) * t;
       ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = "#38bdf8";
+      ctx.shadowColor = fieldHex;
       ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.arc(px, py, 3.2, 0, Math.PI * 2);
@@ -923,11 +943,11 @@
     ctx.translate(crane.headX, crane.headY);
     ctx.rotate(crane.angle);
 
-    // Magnetic field rings & subtle attraction cone
+    // Magnetic field rings & subtle attraction/repulsion cone
     if (crane.magnetOn) {
       const cone = ctx.createLinearGradient(0, 14, 0, 74);
-      cone.addColorStop(0, "rgba(56, 189, 248, 0.32)");
-      cone.addColorStop(1, "rgba(56, 189, 248, 0)");
+      cone.addColorStop(0, `rgba(${fieldRgb}, 0.34)`);
+      cone.addColorStop(1, `rgba(${fieldRgb}, 0)`);
       ctx.fillStyle = cone;
       ctx.beginPath();
       ctx.moveTo(-22, 14);
@@ -940,10 +960,11 @@
       const pulse = (now * 0.0038) % 1;
       for (let i = 0; i < 3; i++) {
         const p = (pulse + i / 3) % 1;
-        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - p) * 0.7})`;
+        const ringProgress = isRepel ? p : 1 - p;
+        ctx.strokeStyle = `rgba(${fieldRgb}, ${(1 - p) * 0.7})`;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(0, 14, 16 + p * 48, 0.14 * Math.PI, 0.86 * Math.PI);
+        ctx.arc(0, 14, 16 + ringProgress * 48, 0.14 * Math.PI, 0.86 * Math.PI);
         ctx.stroke();
       }
     }
@@ -978,9 +999,9 @@
     // Glowing magnetic pole plate
     ctx.save();
     if (crane.magnetOn) {
-      ctx.shadowColor = "#38bdf8";
+      ctx.shadowColor = fieldHex;
       ctx.shadowBlur = 14;
-      ctx.fillStyle = "#7dd3fc";
+      ctx.fillStyle = isRepel ? "#fda4af" : "#7dd3fc";
     } else {
       ctx.fillStyle = "#475569";
     }
@@ -991,15 +1012,16 @@
   }
 
   function drawItems() {
-    // Visual magnetic attraction lines for cargo inside the field
+    // Visual magnetic attraction / repulsion lines for cargo inside the field
     if (crane.magnetOn && !crane.attached) {
-      const magnetRadius = 145;
+      const magnetRadius = 155;
+      const lineRgb = crane.magnetMode === "repel" ? "251, 113, 133" : "56, 189, 248";
       ctx.save();
       for (const obj of items) {
         const dist = Math.hypot(crane.headX - obj.x, (crane.headY + obj.h * 0.45) - obj.y);
         if (dist < magnetRadius) {
           const strength = 1 - dist / magnetRadius;
-          ctx.strokeStyle = `rgba(56, 189, 248, ${0.15 + strength * 0.6})`;
+          ctx.strokeStyle = `rgba(${lineRgb}, ${0.15 + strength * 0.6})`;
           ctx.lineWidth = 1.2 + strength * 2.4;
           ctx.setLineDash([6, 6]);
           ctx.beginPath();

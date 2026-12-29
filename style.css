@@ -121,6 +121,18 @@ html, body {
   box-shadow: 0 0 10px var(--cyan);
 }
 
+.magnet-pill.repel {
+  color: #ffe4e6;
+  border-color: #fb7185;
+  background: rgba(244, 63, 94, 0.18);
+  box-shadow: 0 0 16px rgba(244, 63, 94, 0.38);
+}
+
+.magnet-pill.repel .dot {
+  background: #fb7185;
+  box-shadow: 0 0 10px #fb7185;
+}
+
 .combo-badge {
   min-width: 40px;
   text-align: center;
