@@ -19,6 +19,11 @@
 
   const startOverlay = document.getElementById("startOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
+  const levelIntroOverlay = document.getElementById("levelIntroOverlay");
+  const introTitle = document.getElementById("introTitle");
+  const introSubtitle = document.getElementById("introSubtitle");
+  const introObjectives = document.getElementById("introObjectives");
+  const startLevelBtn = document.getElementById("startLevelBtn");
   const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
   const levelCompleteTitle = document.getElementById("levelCompleteTitle");
   const levelCompleteMsg = document.getElementById("levelCompleteMsg");
@@ -185,25 +190,105 @@
   let particles = [];
   let popups = [];
 
+  // Level Manager (unified configuration for all 5 levels)
+  const LEVELS = [
+    {
+      num: 1,
+      title: "LEVEL 1 — TUTORIAL",
+      subtitle: "Learn to lift and safely lock cargo.",
+      objectives: ["Move crane with WASD / Arrows", "Attract the Steel crate (Space: Attract/Repel)", "Lower gently into STEEL BAY (left)"],
+      time: 90,
+      goal: 1,
+      color: "#3b82f6",
+      obstacles: baseObstacles,
+      spawns: [{ type: "steel", x: 310 }],
+    },
+    {
+      num: 2,
+      title: "LEVEL 2 — STATIC ROUTING",
+      subtitle: "Carefully route 2 cargo around solid steel barriers.",
+      objectives: ["Steel crate → Left Bay", "Copper crate → Right Bay", "Avoid hitting the suspended girders"],
+      time: 90,
+      goal: 2,
+      color: "#f59e0b",
+      obstacles: level2Obstacles,
+      spawns: [{ type: "steel", x: 650 }, { type: "copper", x: 305 }],
+    },
+    {
+      num: 3,
+      title: "LEVEL 3 — MOVING GATES",
+      subtitle: "Time your route past oscillating steel barriers.",
+      objectives: ["Deliver Steel → Left Bay", "Deliver Copper → Right Bay", "Watch the moving horizontal beams & center gate"],
+      time: 90,
+      goal: 2,
+      color: "#f97316",
+      obstacles: level3Obstacles,
+      spawns: [{ type: "steel", x: 665 }, { type: "copper", x: 295 }],
+    },
+    {
+      num: 4,
+      title: "LEVEL 4 — TRIPLE SHIFT",
+      subtitle: "Deliver 3 cargo types within 120 seconds.",
+      objectives: ["Steel → Left Bay", "Hazard Drum → Center Pit (drop gently!)", "Copper → Right Bay"],
+      time: 120,
+      goal: 3,
+      color: "#ef4444",
+      obstacles: level4Obstacles,
+      spawns: [{ type: "steel", x: 660 }, { type: "copper", x: 295 }, { type: "hazard", x: 345 }],
+    },
+    {
+      num: 5,
+      title: "LEVEL 5 — GRAND FINALE",
+      subtitle: "Combined challenge of all previous levels!",
+      objectives: ["Deliver all 4 cargo crates safely", "Navigate static & moving barriers together", "Complete before the 120s timer expires"],
+      time: 120,
+      goal: 4,
+      color: "#22c55e",
+      obstacles: level5Obstacles,
+      spawns: [{ type: "steel", x: 650 }, { type: "copper", x: 265 }, { type: "hazard", x: 695 }, { type: "copper", x: 335 }],
+    },
+  ];
+
+  function getLevelConfig(lvl) {
+    return LEVELS[lvl - 1] || null;
+  }
+
+  function showLevelIntro(lvl) {
+    const cfg = getLevelConfig(lvl);
+    if (!cfg) {
+      setupLevel(lvl);
+      state = "playing";
+      lastTime = performance.now();
+      return;
+    }
+    setupLevel(lvl);
+    state = "intro";
+    introTitle.textContent = cfg.title;
+    introSubtitle.textContent = `${cfg.subtitle}  (${cfg.time}s)`;
+    introObjectives.innerHTML = cfg.objectives
+      .map((obj) => `<div class="legend-item"><span class="swatch" style="background:${cfg.color}"></span><span>${obj}</span></div>`)
+      .join("");
+    startOverlay.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
+    levelCompleteOverlay.classList.add("hidden");
+    gameOverOverlay.classList.add("hidden");
+    levelIntroOverlay.classList.remove("hidden");
+  }
+
   function setupLevel(lvl) {
+    const cfg = getLevelConfig(lvl);
     level = lvl;
     levelDelivered = 0;
     combo = 1;
-    timeLeft = lvl <= 3 ? 90 : lvl === 4 ? 120 : lvl === 5 ? 120 : 60;
+    timeLeft = cfg ? cfg.time : 60;
     spawnTimer = 1.2;
     screenShake = 0;
 
-    const obsMap = {
-      2: level2Obstacles,
-      3: level3Obstacles,
-      4: level4Obstacles,
-      5: level5Obstacles,
-    };
-    obstacles = (obsMap[lvl] || baseObstacles).map((o) => ({ ...o }));
+    obstacles = (cfg ? cfg.obstacles : baseObstacles).map((o) => ({ ...o }));
 
     crane.x = W / 2;
     crane.vx = 0;
-    crane.cableLen = lvl === 2 ? 105 : 140;
+    crane.cableLen = lvl >= 2 ? 105 : 140;
     crane.angle = 0;
     crane.angleVel = 0;
     crane.magnetOn = true;
@@ -215,28 +300,8 @@
     particles = [];
     popups = [];
 
-    if (lvl === 1) {
-      // Level 1 Tutorial: single target steel crate
-      spawnItem("steel", 310);
-    } else if (lvl === 2) {
-      // Level 2 Routing Puzzle: 2 cargo, 2 targets, more static obstacles
-      spawnItem("steel", 650);
-      spawnItem("copper", 305);
-    } else if (lvl === 3) {
-      // Level 3 Moving Obstacles: 2 cargo, 2 targets
-      spawnItem("steel", 665);
-      spawnItem("copper", 295);
-    } else if (lvl === 4) {
-      // Level 4: 3 cargo (steel, copper, hazard), 120s timer
-      spawnItem("steel", 660);
-      spawnItem("copper", 295);
-      spawnItem("hazard", 345);
-    } else if (lvl === 5) {
-      // Level 5 Finale: Combined of all 4 levels (4 cargo, static + moving obstacles)
-      spawnItem("steel", 650);
-      spawnItem("copper", 265);
-      spawnItem("hazard", 695);
-      spawnItem("copper", 335);
+    if (cfg) {
+      cfg.spawns.forEach((s) => spawnItem(s.type, s.x));
     } else {
       spawnItem("steel", 270);
       spawnItem("copper", 670);
@@ -260,10 +325,13 @@
       bestScore = score;
       localStorage.setItem(STORAGE_KEY, String(bestScore));
     }
-    levelCompleteTitle.textContent = `LEVEL ${level} COMPLETE`;
+    levelCompleteTitle.textContent = level === 5 ? "ALL 5 LEVELS CLEARED!" : `LEVEL ${level} COMPLETE`;
     levelCompleteMsg.textContent = level === 1
       ? "Tutorial cleared! Ready for the full sorting shift?"
-      : "Great shift! Ready for the next level?";
+      : level === 5
+        ? "Congratulations! You mastered Magnetic Crane."
+        : "Great shift! Ready for the next level?";
+    nextLevelBtn.textContent = level === 5 ? "PLAY AGAIN" : "NEXT LEVEL";
     lcScore.textContent = score;
     lcLevel.textContent = level;
     lcBest.textContent = bestScore;
@@ -275,20 +343,17 @@
   function startGame() {
     ensureAudio();
     resetGame();
-    state = "playing";
-    startOverlay.classList.add("hidden");
-    pauseOverlay.classList.add("hidden");
-    levelCompleteOverlay.classList.add("hidden");
-    gameOverOverlay.classList.add("hidden");
-    lastTime = performance.now();
+    showLevelIntro(1);
   }
 
   function startNextLevel() {
     ensureAudio();
-    setupLevel(level + 1);
-    state = "playing";
-    levelCompleteOverlay.classList.add("hidden");
-    lastTime = performance.now();
+    if (level >= 5) {
+      resetGame();
+      showLevelIntro(1);
+    } else {
+      showLevelIntro(level + 1);
+    }
   }
 
   function togglePause() {
@@ -1556,6 +1621,12 @@
 
   // Buttons
   startBtn.addEventListener("click", startGame);
+  startLevelBtn.addEventListener("click", () => {
+    ensureAudio();
+    levelIntroOverlay.classList.add("hidden");
+    state = "playing";
+    lastTime = performance.now();
+  });
   nextLevelBtn.addEventListener("click", startNextLevel);
   resumeBtn.addEventListener("click", togglePause);
   restartPauseBtn.addEventListener("click", startGame);
