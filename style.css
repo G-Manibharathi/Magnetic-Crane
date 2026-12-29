@@ -110,27 +110,27 @@ html, body {
 }
 
 .magnet-pill.active {
-  color: #e0f2fe;
-  border-color: var(--cyan);
-  background: rgba(56, 189, 248, 0.16);
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+  color: #dbeafe;
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.2);
+  box-shadow: 0 0 16px rgba(59, 130, 246, 0.4);
 }
 
 .magnet-pill.active .dot {
-  background: var(--cyan);
-  box-shadow: 0 0 10px var(--cyan);
+  background: #3b82f6;
+  box-shadow: 0 0 10px #3b82f6;
 }
 
 .magnet-pill.repel {
-  color: #ffe4e6;
-  border-color: #fb7185;
-  background: rgba(244, 63, 94, 0.18);
-  box-shadow: 0 0 16px rgba(244, 63, 94, 0.38);
+  color: #ffedd5;
+  border-color: #f97316;
+  background: rgba(249, 115, 22, 0.2);
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.42);
 }
 
 .magnet-pill.repel .dot {
-  background: #fb7185;
-  box-shadow: 0 0 10px #fb7185;
+  background: #f97316;
+  box-shadow: 0 0 10px #f97316;
 }
 
 .combo-badge {

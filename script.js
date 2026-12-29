@@ -127,6 +127,7 @@
     angleVel: 0,
     magnetOn: true,
     magnetMode: "attract", // attract | repel
+    colorBlend: 0, // 0 = blue (attract), 1 = orange (repel)
     attached: null,
     headX: W / 2,
     headY: RAIL_Y + 150,
@@ -337,6 +338,10 @@
       spawnItem();
       spawnTimer = Math.max(1.5, 3.2 - (level - 1) * 0.25);
     }
+
+    // Smoothly animate color blend between blue (attract) and orange (repel)
+    const targetBlend = crane.magnetMode === "repel" ? 1 : 0;
+    crane.colorBlend += (targetBlend - crane.colorBlend) * Math.min(1, dt * 8);
 
     // Crane movement
     const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -848,8 +853,12 @@
     ctx.lineWidth = 1.5;
     ctx.stroke();
     const isRepel = crane.magnetMode === "repel";
-    const fieldRgb = isRepel ? "251, 113, 133" : "56, 189, 248";
-    const fieldHex = isRepel ? "#fb7185" : "#38bdf8";
+    const tBlend = crane.colorBlend;
+    const rC = Math.round(59 + (249 - 59) * tBlend);
+    const gC = Math.round(130 + (115 - 130) * tBlend);
+    const bC = Math.round(246 + (22 - 246) * tBlend);
+    const fieldRgb = `${rC}, ${gC}, ${bC}`;
+    const fieldHex = `rgb(${fieldRgb})`;
 
     // Moving cable coils on drum
     const coilOffset = ((drumSpin % 6) + 6) % 6;
@@ -1015,15 +1024,21 @@
     // Visual magnetic attraction / repulsion lines for cargo inside the field
     if (crane.magnetOn && !crane.attached) {
       const magnetRadius = 155;
-      const lineRgb = crane.magnetMode === "repel" ? "251, 113, 133" : "56, 189, 248";
+      const tBlend = crane.colorBlend;
+      const rC = Math.round(59 + (249 - 59) * tBlend);
+      const gC = Math.round(130 + (115 - 130) * tBlend);
+      const bC = Math.round(246 + (22 - 246) * tBlend);
+      const lineRgb = `${rC}, ${gC}, ${bC}`;
+      const dashOffset = (performance.now() * 0.04) * (crane.magnetMode === "repel" ? -1 : 1);
       ctx.save();
       for (const obj of items) {
         const dist = Math.hypot(crane.headX - obj.x, (crane.headY + obj.h * 0.45) - obj.y);
         if (dist < magnetRadius) {
           const strength = 1 - dist / magnetRadius;
-          ctx.strokeStyle = `rgba(${lineRgb}, ${0.15 + strength * 0.6})`;
-          ctx.lineWidth = 1.2 + strength * 2.4;
-          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = `rgba(${lineRgb}, ${0.2 + strength * 0.65})`;
+          ctx.lineWidth = 1.4 + strength * 2.4;
+          ctx.setLineDash([7, 7]);
+          ctx.lineDashOffset = dashOffset;
           ctx.beginPath();
           ctx.moveTo(crane.headX, crane.headY + 12);
           ctx.lineTo(obj.x, obj.y);
