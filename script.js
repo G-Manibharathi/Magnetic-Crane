@@ -675,55 +675,219 @@
   }
 
   function drawCrane() {
-    // Trolley body
     const tx = crane.x;
+    const now = performance.now();
+    const wheelSpin = tx * 0.14;
+    const drumSpin = crane.cableLen * 0.12;
+
     ctx.save();
-    ctx.fillStyle = "#f5b301";
-    ctx.fillRect(tx - 34, RAIL_Y - 30, 68, 24);
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(tx - 24, RAIL_Y - 24, 48, 12);
 
-    // Wheels
-    ctx.fillStyle = "#94a3b8";
+    // Trolley drop shadow on rail
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.fillRect(tx - 46, RAIL_Y - 12, 92, 8);
+
+    // Side bogie wheel brackets (metal)
+    const metalGrad = ctx.createLinearGradient(tx - 44, RAIL_Y - 40, tx + 44, RAIL_Y - 8);
+    metalGrad.addColorStop(0, "#64748b");
+    metalGrad.addColorStop(0.25, "#cbd5e1");
+    metalGrad.addColorStop(0.5, "#475569");
+    metalGrad.addColorStop(0.8, "#94a3b8");
+    metalGrad.addColorStop(1, "#334155");
+
+    ctx.fillStyle = metalGrad;
     ctx.beginPath();
-    ctx.arc(tx - 20, RAIL_Y - 3, 6, 0, Math.PI * 2);
-    ctx.arc(tx + 20, RAIL_Y - 3, 6, 0, Math.PI * 2);
+    ctx.roundRect(tx - 44, RAIL_Y - 34, 88, 22, 4);
     ctx.fill();
-
-    // Cable
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(tx, RAIL_Y);
-    ctx.lineTo(crane.headX, crane.headY);
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 2;
     ctx.stroke();
+
+    // Upper motor housing / cabin cap
+    const capGrad = ctx.createLinearGradient(tx - 30, RAIL_Y - 46, tx - 30, RAIL_Y - 32);
+    capGrad.addColorStop(0, "#fbbf24");
+    capGrad.addColorStop(0.5, "#f5b301");
+    capGrad.addColorStop(1, "#b45309");
+    ctx.fillStyle = capGrad;
+    ctx.beginPath();
+    ctx.roundRect(tx - 28, RAIL_Y - 44, 56, 12, 3);
+    ctx.fill();
+    ctx.strokeStyle = "#78350f";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Rivets on metal body
+    ctx.fillStyle = "#1e293b";
+    for (const rx of [-36, -24, 24, 36]) {
+      ctx.beginPath();
+      ctx.arc(tx + rx, RAIL_Y - 28, 1.8, 0, Math.PI * 2);
+      ctx.arc(tx + rx, RAIL_Y - 18, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Center winch drum (rotates with cable length)
+    ctx.save();
+    ctx.translate(tx, RAIL_Y - 20);
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.roundRect(-16, -9, 32, 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // Moving cable coils on drum
+    const coilOffset = ((drumSpin % 6) + 6) % 6;
+    ctx.strokeStyle = crane.magnetOn ? "#38bdf8" : "#cbd5e1";
+    ctx.lineWidth = 1.4;
+    for (let cx = -12 + coilOffset; cx <= 12; cx += 6) {
+      ctx.beginPath();
+      ctx.moveTo(cx, -7);
+      ctx.lineTo(cx, 7);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Pulsing amber beacon lights on trolley edges
+    const beaconPulse = 0.55 + 0.45 * Math.sin(now * 0.008);
+    for (const bx of [-38, 38]) {
+      ctx.fillStyle = `rgba(245, 179, 1, ${beaconPulse})`;
+      ctx.beginPath();
+      ctx.arc(tx + bx, RAIL_Y - 36, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(245, 179, 1, ${beaconPulse * 0.25})`;
+      ctx.beginPath();
+      ctx.arc(tx + bx, RAIL_Y - 36, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dual spinning steel bogie wheels
+    for (const wx of [-28, 28]) {
+      ctx.save();
+      ctx.translate(tx + wx, RAIL_Y - 6);
+      ctx.fillStyle = "#334155";
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Rotating spokes
+      ctx.rotate(wheelSpin);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-5, 0);
+      ctx.lineTo(5, 0);
+      ctx.moveTo(0, -5);
+      ctx.lineTo(0, 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Glowing braided magnet cable
+    if (crane.magnetOn) {
+      const glowPulse = 0.5 + 0.5 * Math.sin(now * 0.015);
+      ctx.save();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.3 + glowPulse * 0.35})`;
+      ctx.lineWidth = 9;
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(tx, RAIL_Y - 11);
+      ctx.lineTo(crane.headX, crane.headY - 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Inner steel cable core
+    ctx.strokeStyle = crane.magnetOn ? "#e0f2fe" : "#cbd5e1";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(tx, RAIL_Y - 11);
+    ctx.lineTo(crane.headX, crane.headY - 8);
+    ctx.stroke();
+
+    // Animated energy pulse traveling down cable when magnet is ON
+    if (crane.magnetOn) {
+      const t = (now * 0.0022) % 1;
+      const px = tx + (crane.headX - tx) * t;
+      const py = (RAIL_Y - 11) + (crane.headY - 8 - (RAIL_Y - 11)) * t;
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
 
     // Electromagnet head
     ctx.translate(crane.headX, crane.headY);
     ctx.rotate(crane.angle);
 
-    // Magnetic field rings
+    // Magnetic field rings & subtle attraction cone
     if (crane.magnetOn) {
-      const pulse = (performance.now() * 0.004) % 1;
-      for (let i = 0; i < 2; i++) {
-        const p = (pulse + i * 0.5) % 1;
-        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - p) * 0.65})`;
-        ctx.lineWidth = 2.5;
+      const cone = ctx.createLinearGradient(0, 14, 0, 74);
+      cone.addColorStop(0, "rgba(56, 189, 248, 0.32)");
+      cone.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.moveTo(-22, 14);
+      ctx.lineTo(22, 14);
+      ctx.lineTo(48, 74);
+      ctx.lineTo(-48, 74);
+      ctx.closePath();
+      ctx.fill();
+
+      const pulse = (now * 0.0038) % 1;
+      for (let i = 0; i < 3; i++) {
+        const p = (pulse + i / 3) % 1;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - p) * 0.7})`;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(0, 14, 18 + p * 46, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.arc(0, 14, 16 + p * 48, 0.14 * Math.PI, 0.86 * Math.PI);
         ctx.stroke();
       }
     }
 
-    // Magnet housing
-    ctx.fillStyle = "#334155";
+    // Top steel shackle / swivel hook
+    ctx.fillStyle = "#64748b";
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(-24, -6, 48, 18, 5);
+    ctx.arc(0, -10, 6, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillRect(-10, -10, 20, 7);
+
+    // Heavy metallic bell housing
+    const headGrad = ctx.createLinearGradient(-28, -4, 28, 16);
+    headGrad.addColorStop(0, "#334155");
+    headGrad.addColorStop(0.3, "#94a3b8");
+    headGrad.addColorStop(0.6, "#475569");
+    headGrad.addColorStop(1, "#1e293b");
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.roundRect(-28, -4, 56, 18, 6);
     ctx.fill();
-    ctx.fillStyle = crane.magnetOn ? "#38bdf8" : "#64748b";
-    ctx.fillRect(-18, 6, 36, 7);
-    ctx.fillStyle = "#f5b301";
-    ctx.fillRect(-8, -10, 16, 6);
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Copper coil band
+    ctx.fillStyle = crane.magnetOn ? "#fbbf24" : "#92400e";
+    ctx.fillRect(-24, 1, 48, 4);
+
+    // Glowing magnetic pole plate
+    ctx.save();
+    if (crane.magnetOn) {
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#7dd3fc";
+    } else {
+      ctx.fillStyle = "#475569";
+    }
+    ctx.fillRect(-22, 9, 44, 6);
+    ctx.restore();
 
     ctx.restore();
   }
