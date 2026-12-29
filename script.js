@@ -1,0 +1,834 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const FLOOR_Y = 486;
+  const RAIL_Y = 66;
+
+  // UI elements
+  const scoreVal = document.getElementById("scoreVal");
+  const bestVal = document.getElementById("bestVal");
+  const levelVal = document.getElementById("levelVal");
+  const timeVal = document.getElementById("timeVal");
+  const livesVal = document.getElementById("livesVal");
+  const magnetPill = document.getElementById("magnetPill");
+  const magnetText = document.getElementById("magnetText");
+  const comboBadge = document.getElementById("comboBadge");
+
+  const startOverlay = document.getElementById("startOverlay");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const endTitle = document.getElementById("endTitle");
+  const finalScore = document.getElementById("finalScore");
+  const finalSorted = document.getElementById("finalSorted");
+  const finalBest = document.getElementById("finalBest");
+
+  const startBtn = document.getElementById("startBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const restartPauseBtn = document.getElementById("restartPauseBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const muteBtn = document.getElementById("muteBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const touchMagnetBtn = document.getElementById("touchMagnetBtn");
+
+  const STORAGE_KEY = "magnetic_crane_best_v1";
+  let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
+  bestVal.textContent = bestScore;
+
+  // Drop zones
+  const bins = [
+    {
+      id: "steel",
+      label: "STEEL BAY",
+      x: 24,
+      y: FLOOR_Y - 12,
+      w: 170,
+      h: 74,
+      color: "#4f6f8f",
+      accent: "#7ba7d4",
+    },
+    {
+      id: "hazard",
+      label: "HAZARD PIT",
+      x: 395,
+      y: FLOOR_Y - 12,
+      w: 170,
+      h: 74,
+      color: "#7f2828",
+      accent: "#ef4444",
+    },
+    {
+      id: "copper",
+      label: "COPPER / GOLD",
+      x: W - 194,
+      y: FLOOR_Y - 12,
+      w: 170,
+      h: 74,
+      color: "#8f5b12",
+      accent: "#f59e0b",
+    },
+  ];
+
+  // Input state
+  const keys = { left: false, right: false, up: false, down: false };
+
+  // Game state
+  let state = "start"; // start | playing | paused | gameover
+  let score = 0;
+  let sortedCount = 0;
+  let combo = 1;
+  let level = 1;
+  let timeLeft = 60;
+  let lives = 3;
+  let spawnTimer = 0;
+  let screenShake = 0;
+  let lastTime = 0;
+  let muted = false;
+
+  // Audio
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, duration = 0.08, type = "sine", gainVal = 0.07, endFreq = null) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  // Crane state
+  const crane = {
+    x: W / 2,
+    vx: 0,
+    cableLen: 150,
+    minLen: 60,
+    maxLen: 380,
+    angle: 0,
+    angleVel: 0,
+    magnetOn: false,
+    attached: null,
+    headX: W / 2,
+    headY: RAIL_Y + 150,
+  };
+
+  let items = [];
+  let particles = [];
+  let popups = [];
+
+  function resetGame() {
+    score = 0;
+    sortedCount = 0;
+    combo = 1;
+    level = 1;
+    timeLeft = 60;
+    lives = 3;
+    spawnTimer = 0.6;
+    screenShake = 0;
+
+    crane.x = W / 2;
+    crane.vx = 0;
+    crane.cableLen = 140;
+    crane.angle = 0;
+    crane.angleVel = 0;
+    crane.magnetOn = false;
+    crane.attached = null;
+
+    items = [];
+    particles = [];
+    popups = [];
+
+    // Seed initial scrap items
+    spawnItem("steel", 260);
+    spawnItem("copper", 680);
+    spawnItem("steel", 340);
+
+    updateHUD();
+  }
+
+  function startGame() {
+    ensureAudio();
+    resetGame();
+    state = "playing";
+    startOverlay.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
+    gameOverOverlay.classList.add("hidden");
+    lastTime = performance.now();
+  }
+
+  function togglePause() {
+    if (state === "playing") {
+      state = "paused";
+      pauseOverlay.classList.remove("hidden");
+    } else if (state === "paused") {
+      state = "playing";
+      pauseOverlay.classList.add("hidden");
+      lastTime = performance.now();
+    }
+  }
+
+  function endGame(reason) {
+    state = "gameover";
+    crane.magnetOn = false;
+    crane.attached = null;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+    }
+    endTitle.textContent = reason === "lives" ? "CRANE DAMAGED" : "SHIFT COMPLETE";
+    finalScore.textContent = score;
+    finalSorted.textContent = sortedCount;
+    finalBest.textContent = bestScore;
+    updateHUD();
+    gameOverOverlay.classList.remove("hidden");
+  }
+
+  function toggleMagnet() {
+    if (state !== "playing") return;
+    ensureAudio();
+    crane.magnetOn = !crane.magnetOn;
+    if (crane.magnetOn) {
+      playTone(220, 0.11, "triangle", 0.08, 360);
+    } else {
+      playTone(280, 0.09, "triangle", 0.06, 130);
+      if (crane.attached) {
+        const obj = crane.attached;
+        obj.vx = crane.vx * 0.45 + crane.angleVel * crane.cableLen * 0.45;
+        obj.vy = 20;
+        obj.attached = false;
+        crane.attached = null;
+      }
+    }
+    updateHUD();
+  }
+
+  function spawnItem(forcedType = null, forcedX = null) {
+    if (items.length >= 10) return;
+
+    const r = Math.random();
+    let type = forcedType;
+    if (!type) {
+      const hazardChance = Math.min(0.28, 0.14 + (level - 1) * 0.03);
+      if (r < hazardChance) type = "hazard";
+      else if (r < 0.56) type = "steel";
+      else type = "copper";
+    }
+
+    const isGold = type === "copper" && Math.random() < 0.25;
+    const w = type === "steel" ? 48 : type === "copper" ? (isGold ? 36 : 42) : 34;
+    const h = type === "steel" ? 36 : type === "copper" ? (isGold ? 36 : 38) : 44;
+
+    // Spawn on either inner yard floor gap (avoiding directly inside bins)
+    let x = forcedX;
+    if (x === null) {
+      const leftZone = Math.random() < 0.5;
+      x = leftZone
+        ? 220 + Math.random() * 140
+        : 590 + Math.random() * 150;
+    }
+
+    items.push({
+      type,
+      isGold,
+      x,
+      y: FLOOR_Y - h / 2 - 4,
+      w,
+      h,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      mass: type === "steel" ? 1.25 : type === "hazard" ? 1.05 : isGold ? 0.9 : 1.0,
+      value: isGold ? 250 : type === "hazard" ? 180 : 120,
+      attached: false,
+      dropStartY: FLOOR_Y,
+      pulse: Math.random() * Math.PI * 2,
+    });
+  }
+
+  function addParticles(x, y, color, count = 12, speed = 130) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * (0.35 + Math.random() * 0.75);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s - 40,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        size: 2 + Math.random() * 3.5,
+        color,
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color = "#fff") {
+    popups.push({ x, y, text, color, life: 1.0 });
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = score;
+    bestVal.textContent = bestScore;
+    levelVal.textContent = level;
+    timeVal.textContent = Math.max(0, Math.ceil(timeLeft));
+    livesVal.textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(Math.max(0, 3 - lives));
+    comboBadge.textContent = `x${combo}`;
+
+    if (crane.magnetOn) {
+      magnetPill.classList.add("active");
+      magnetText.textContent = crane.attached ? "LOAD LOCKED" : "MAGNET ON";
+    } else {
+      magnetPill.classList.remove("active");
+      magnetText.textContent = "MAGNET OFF";
+    }
+  }
+
+  function update(dt) {
+    if (state !== "playing") return;
+
+    timeLeft -= dt;
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      endGame("time");
+      return;
+    }
+
+    level = 1 + Math.floor(sortedCount / 6);
+
+    // Spawn timer
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnItem();
+      spawnTimer = Math.max(1.5, 3.2 - (level - 1) * 0.25);
+    }
+
+    // Crane movement
+    const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const maxSpeed = 300;
+    const accel = 1150;
+    if (moveDir !== 0) {
+      crane.vx += moveDir * accel * dt;
+    } else {
+      crane.vx *= Math.pow(0.06, dt);
+    }
+    crane.vx = Math.max(-maxSpeed, Math.min(maxSpeed, crane.vx));
+    crane.x += crane.vx * dt;
+    if (crane.x < 68) {
+      crane.x = 68;
+      crane.vx = 0;
+    }
+    if (crane.x > W - 68) {
+      crane.x = W - 68;
+      crane.vx = 0;
+    }
+
+    // Cable raise / lower
+    const cableDir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+    const weightFactor = crane.attached ? 0.78 / crane.attached.mass : 1;
+    crane.cableLen += cableDir * 240 * weightFactor * dt;
+    crane.cableLen = Math.max(crane.minLen, Math.min(crane.maxLen, crane.cableLen));
+
+    // Simple pendulum physics for cable sway
+    const gravity = 980;
+    const angularAccel =
+      -(gravity / crane.cableLen) * Math.sin(crane.angle) -
+      (crane.vx * 0.008) * Math.cos(crane.angle) -
+      crane.angleVel * 2.2;
+    crane.angleVel += angularAccel * dt;
+    crane.angle += crane.angleVel * dt;
+    crane.angle = Math.max(-0.55, Math.min(0.55, crane.angle));
+
+    crane.headX = crane.x + Math.sin(crane.angle) * crane.cableLen;
+    crane.headY = RAIL_Y + Math.cos(crane.angle) * crane.cableLen;
+
+    // Keep head above floor
+    if (crane.headY > FLOOR_Y - 22) {
+      crane.cableLen = Math.min(crane.cableLen, FLOOR_Y - 22 - RAIL_Y);
+      crane.headY = RAIL_Y + Math.cos(crane.angle) * crane.cableLen;
+    }
+
+    // Attach / attract nearby items when magnet is on
+    if (crane.magnetOn && !crane.attached) {
+      let best = null;
+      let bestDist = 72;
+      for (const obj of items) {
+        const dx = crane.headX - obj.x;
+        const dy = crane.headY - (obj.y - obj.h * 0.25);
+        const dist = Math.hypot(dx, dy);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = obj;
+        }
+      }
+      if (best) {
+        const dx = crane.headX - best.x;
+        const dy = crane.headY + best.h * 0.45 - best.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 28) {
+          best.attached = true;
+          crane.attached = best;
+          best.dropStartY = best.y;
+          addParticles(crane.headX, crane.headY + 8, "#38bdf8", 10, 110);
+          playTone(520, 0.08, "square", 0.05, 760);
+          updateHUD();
+        } else {
+          const pull = 360 / best.mass;
+          best.vx += (dx / dist) * pull * dt;
+          best.vy += (dy / dist) * pull * dt;
+        }
+      }
+    }
+
+    // Update items
+    for (let i = items.length - 1; i >= 0; i--) {
+      const obj = items[i];
+      obj.pulse += dt * 4;
+
+      if (obj.attached) {
+        obj.x = crane.headX;
+        obj.y = crane.headY + obj.h * 0.52 + 10;
+        obj.vx = 0;
+        obj.vy = 0;
+        obj.angle = crane.angle * 0.7;
+        obj.dropStartY = Math.min(obj.dropStartY, obj.y);
+        continue;
+      }
+
+      // Gravity & drag
+      obj.vy += 680 * dt;
+      obj.vx *= Math.pow(0.45, dt);
+      obj.x += obj.vx * dt;
+      obj.y += obj.vy * dt;
+      obj.angle *= Math.pow(0.08, dt);
+
+      // Walls
+      const halfW = obj.w / 2;
+      if (obj.x < halfW + 10) {
+        obj.x = halfW + 10;
+        obj.vx *= -0.45;
+      } else if (obj.x > W - halfW - 10) {
+        obj.x = W - halfW - 10;
+        obj.vx *= -0.45;
+      }
+
+      // Floor / bin collision
+      const halfH = obj.h / 2;
+      if (obj.y + halfH >= FLOOR_Y) {
+        const impactSpeed = Math.abs(obj.vy);
+        obj.y = FLOOR_Y - halfH;
+
+        // Check if inside a drop bay
+        const bin = bins.find((b) => obj.x >= b.x + 8 && obj.x <= b.x + b.w - 8);
+        if (bin) {
+          // Hazard dropped too hard!
+          if (obj.type === "hazard" && impactSpeed > 340) {
+            explodeAt(obj.x, obj.y, "HARD DROP! -1 LIFE");
+            items.splice(i, 1);
+            continue;
+          }
+
+          if (bin.id === obj.type) {
+            const pts = obj.value * combo;
+            score += pts;
+            sortedCount += 1;
+            combo = Math.min(5, combo + 1);
+            addParticles(obj.x, FLOOR_Y - 10, bin.accent, 18, 170);
+            addPopup(obj.x, FLOOR_Y - 36, `+${pts}`, bin.accent);
+            playTone(440 + combo * 55, 0.14, "triangle", 0.08, 660 + combo * 75);
+            if (obj.isGold) timeLeft = Math.min(99, timeLeft + 5);
+          } else {
+            // Wrong bin
+            if (obj.type === "hazard") {
+              explodeAt(obj.x, obj.y, "WRONG BAY! -1 LIFE");
+            } else {
+              combo = 1;
+              const pts = 30;
+              score += pts;
+              addPopup(obj.x, FLOOR_Y - 36, `WRONG +${pts}`, "#f87171");
+              playTone(170, 0.18, "sawtooth", 0.07, 110);
+            }
+          }
+          items.splice(i, 1);
+          updateHUD();
+          continue;
+        }
+
+        // Dropped hard on concrete floor
+        if (obj.type === "hazard" && impactSpeed > 350) {
+          explodeAt(obj.x, obj.y, "BOOM! -1 LIFE");
+          items.splice(i, 1);
+          continue;
+        }
+
+        if (impactSpeed > 120) {
+          addParticles(obj.x, FLOOR_Y - 2, "#cbd5e1", 6, 80);
+          playTone(120, 0.06, "triangle", 0.04, 70);
+        }
+        obj.vy = -obj.vy * 0.22;
+        if (Math.abs(obj.vy) < 35) obj.vy = 0;
+        obj.dropStartY = obj.y;
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.vy += 320 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    // Update popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.life -= dt;
+      pop.y -= 42 * dt;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 28);
+
+    updateHUD();
+  }
+
+  function explodeAt(x, y, label) {
+    lives -= 1;
+    combo = 1;
+    screenShake = 12;
+    addParticles(x, y, "#ef4444", 26, 240);
+    addParticles(x, y, "#fbbf24", 16, 190);
+    addPopup(x, y - 34, label, "#ff6b6b");
+    playTone(110, 0.32, "sawtooth", 0.12, 35);
+    updateHUD();
+    if (lives <= 0) {
+      setTimeout(() => {
+        if (state === "playing") endGame("lives");
+      }, 300);
+    }
+  }
+
+  function drawBackground() {
+    // Sky / warehouse gradient
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#121b26");
+    g.addColorStop(0.55, "#1f2b3a");
+    g.addColorStop(1, "#2a2324");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle overhead beams
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+    ctx.lineWidth = 3;
+    for (let x = 0; x <= W; x += 120) {
+      ctx.beginPath();
+      ctx.moveTo(x, RAIL_Y);
+      ctx.lineTo(x + 60, FLOOR_Y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 60, RAIL_Y);
+      ctx.lineTo(x, FLOOR_Y);
+      ctx.stroke();
+    }
+
+    // Horizon industrial silhouette
+    ctx.fillStyle = "rgba(12, 17, 24, 0.45)";
+    ctx.fillRect(0, 320, W, 170);
+    ctx.fillStyle = "rgba(245, 179, 1, 0.05)";
+    for (let x = 40; x < W; x += 180) {
+      ctx.fillRect(x, 355, 64, 34);
+    }
+
+    // Gantry rail
+    ctx.fillStyle = "#2b3847";
+    ctx.fillRect(0, RAIL_Y - 22, W, 22);
+    ctx.fillStyle = "#4b5e75";
+    ctx.fillRect(0, RAIL_Y - 6, W, 6);
+
+    // Hazard stripe on rail
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, RAIL_Y - 22, W, 7);
+    ctx.clip();
+    ctx.fillStyle = "#f5b301";
+    for (let x = -20; x < W + 20; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, RAIL_Y - 22);
+      ctx.lineTo(x + 12, RAIL_Y - 22);
+      ctx.lineTo(x + 4, RAIL_Y - 15);
+      ctx.lineTo(x - 8, RAIL_Y - 15);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Concrete floor
+    ctx.fillStyle = "#1a222c";
+    ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(0, FLOOR_Y, W, 4);
+  }
+
+  function drawBins() {
+    for (const b of bins) {
+      // Bay floor highlight
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+
+      // Border
+      ctx.strokeStyle = b.accent;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
+
+      // Opening lip
+      ctx.fillStyle = "#0e131a";
+      ctx.fillRect(b.x + 10, b.y + 6, b.w - 20, 14);
+
+      // Label
+      ctx.fillStyle = "#eef3f8";
+      ctx.font = "800 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(b.label, b.x + b.w / 2, b.y + 48);
+    }
+  }
+
+  function drawCrane() {
+    // Trolley body
+    const tx = crane.x;
+    ctx.save();
+    ctx.fillStyle = "#f5b301";
+    ctx.fillRect(tx - 34, RAIL_Y - 30, 68, 24);
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(tx - 24, RAIL_Y - 24, 48, 12);
+
+    // Wheels
+    ctx.fillStyle = "#94a3b8";
+    ctx.beginPath();
+    ctx.arc(tx - 20, RAIL_Y - 3, 6, 0, Math.PI * 2);
+    ctx.arc(tx + 20, RAIL_Y - 3, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cable
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tx, RAIL_Y);
+    ctx.lineTo(crane.headX, crane.headY);
+    ctx.stroke();
+
+    // Electromagnet head
+    ctx.translate(crane.headX, crane.headY);
+    ctx.rotate(crane.angle);
+
+    // Magnetic field rings
+    if (crane.magnetOn) {
+      const pulse = (performance.now() * 0.004) % 1;
+      for (let i = 0; i < 2; i++) {
+        const p = (pulse + i * 0.5) % 1;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - p) * 0.65})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 14, 18 + p * 46, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+      }
+    }
+
+    // Magnet housing
+    ctx.fillStyle = "#334155";
+    ctx.beginPath();
+    ctx.roundRect(-24, -6, 48, 18, 5);
+    ctx.fill();
+    ctx.fillStyle = crane.magnetOn ? "#38bdf8" : "#64748b";
+    ctx.fillRect(-18, 6, 36, 7);
+    ctx.fillStyle = "#f5b301";
+    ctx.fillRect(-8, -10, 16, 6);
+
+    ctx.restore();
+  }
+
+  function drawItems() {
+    for (const obj of items) {
+      ctx.save();
+      ctx.translate(obj.x, obj.y);
+      ctx.rotate(obj.angle);
+
+      const hw = obj.w / 2;
+      const hh = obj.h / 2;
+
+      if (obj.type === "steel") {
+        ctx.fillStyle = "#6b88a8";
+        ctx.fillRect(-hw, -hh, obj.w, obj.h);
+        ctx.strokeStyle = "#a3c2e0";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-hw + 1, -hh + 1, obj.w - 2, obj.h - 2);
+        // Rivets
+        ctx.fillStyle = "#2b3d52";
+        ctx.fillRect(-hw + 5, -hh + 5, 4, 4);
+        ctx.fillRect(hw - 9, -hh + 5, 4, 4);
+        ctx.fillRect(-hw + 5, hh - 9, 4, 4);
+        ctx.fillRect(hw - 9, hh - 9, 4, 4);
+      } else if (obj.type === "copper") {
+        ctx.fillStyle = obj.isGold ? "#facc15" : "#d97706";
+        ctx.beginPath();
+        ctx.roundRect(-hw, -hh, obj.w, obj.h, 6);
+        ctx.fill();
+        ctx.strokeStyle = obj.isGold ? "#fef08a" : "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // Coil stripes
+        ctx.fillStyle = obj.isGold ? "#ca8a04" : "#92400e";
+        ctx.fillRect(-hw + 5, -6, obj.w - 10, 4);
+        ctx.fillRect(-hw + 5, 4, obj.w - 10, 4);
+      } else {
+        // Hazard drum
+        ctx.fillStyle = "#b91c1c";
+        ctx.beginPath();
+        ctx.roundRect(-hw, -hh, obj.w, obj.h, 5);
+        ctx.fill();
+        ctx.fillStyle = "#f5b301";
+        ctx.fillRect(-hw, -6, obj.w, 12);
+        ctx.fillStyle = "#111827";
+        ctx.font = "900 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("!", 0, 4);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawPopups() {
+    ctx.font = "800 16px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    for (const pop of popups) {
+      ctx.globalAlpha = Math.max(0, pop.life);
+      ctx.fillStyle = "#0b1118";
+      ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function render() {
+    ctx.save();
+    if (screenShake > 0) {
+      ctx.translate(
+        (Math.random() - 0.5) * screenShake,
+        (Math.random() - 0.5) * screenShake
+      );
+    }
+
+    drawBackground();
+    drawBins();
+    drawItems();
+    drawCrane();
+    drawParticles();
+    drawPopups();
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Keyboard events
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+    if (code === "ArrowLeft" || code === "KeyA") keys.left = true;
+    if (code === "ArrowRight" || code === "KeyD") keys.right = true;
+    if (code === "ArrowUp" || code === "KeyW") keys.up = true;
+    if (code === "ArrowDown" || code === "KeyS") keys.down = true;
+    if (code === "Space") {
+      e.preventDefault();
+      if (state === "start") startGame();
+      else toggleMagnet();
+    }
+    if (code === "KeyP") togglePause();
+    if (code === "KeyR" && (state === "playing" || state === "paused" || state === "gameover")) {
+      startGame();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    const code = e.code;
+    if (code === "ArrowLeft" || code === "KeyA") keys.left = false;
+    if (code === "ArrowRight" || code === "KeyD") keys.right = false;
+    if (code === "ArrowUp" || code === "KeyW") keys.up = false;
+    if (code === "ArrowDown" || code === "KeyS") keys.down = false;
+  });
+
+  // Canvas click toggles magnet during gameplay
+  canvas.addEventListener("pointerdown", () => {
+    if (state === "playing") toggleMagnet();
+  });
+
+  // Touch / on-screen buttons
+  document.querySelectorAll("[data-control]").forEach((btn) => {
+    const dir = btn.dataset.control;
+    const set = (val) => { keys[dir] = val; };
+    btn.addEventListener("pointerdown", (e) => { e.preventDefault(); set(true); });
+    btn.addEventListener("pointerup", () => set(false));
+    btn.addEventListener("pointerleave", () => set(false));
+    btn.addEventListener("pointercancel", () => set(false));
+  });
+  touchMagnetBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    toggleMagnet();
+  });
+
+  // Buttons
+  startBtn.addEventListener("click", startGame);
+  resumeBtn.addEventListener("click", togglePause);
+  restartPauseBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+  pauseBtn.addEventListener("click", togglePause);
+  muteBtn.addEventListener("click", () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? "🔇" : "🔊";
+  });
+
+  // Initial render
+  lastTime = performance.now();
+  resetGame();
+  requestAnimationFrame(loop);
+})();
