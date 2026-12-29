@@ -71,6 +71,14 @@
     },
   ];
 
+  // Solid industrial obstacles (steel bumper barriers separating bays)
+  const obstacles = [
+    { x: 194, y: FLOOR_Y - 58, w: 18, h: 58 },
+    { x: 377, y: FLOOR_Y - 58, w: 18, h: 58 },
+    { x: 565, y: FLOOR_Y - 58, w: 18, h: 58 },
+    { x: 748, y: FLOOR_Y - 58, w: 18, h: 58 },
+  ];
+
   // Input state
   const keys = { left: false, right: false, up: false, down: false };
 
@@ -486,6 +494,35 @@
         obj.vy = Math.abs(obj.vy) * obj.restitution;
       }
 
+      // Smooth obstacle collision resolution (steel barriers)
+      for (const obs of obstacles) {
+        const obsCx = obs.x + obs.w * 0.5;
+        const obsCy = obs.y + obs.h * 0.5;
+        const dx = obj.x - obsCx;
+        const dy = obj.y - obsCy;
+        const overlapX = (halfW + obs.w * 0.5) - Math.abs(dx);
+        const overlapY = (halfH + obs.h * 0.5) - Math.abs(dy);
+
+        if (overlapX > 0 && overlapY > 0) {
+          if (overlapX < overlapY) {
+            const nx = dx >= 0 ? 1 : -1;
+            obj.x += nx * overlapX;
+            if (obj.vx * nx < 0) {
+              obj.vx = -obj.vx * obj.restitution;
+              obj.angVel += (obj.vy * 0.008) * nx;
+            }
+          } else {
+            const ny = dy >= 0 ? 1 : -1;
+            obj.y += ny * overlapY;
+            if (obj.vy * ny < 0) {
+              obj.vy = -obj.vy * obj.restitution;
+              obj.vx *= Math.pow(0.15, dt);
+              if (Math.abs(obj.vy) < 28) obj.vy = 0;
+            }
+          }
+        }
+      }
+
       // Floor / bin collision
       if (obj.y + halfH >= FLOOR_Y) {
         const impactSpeed = Math.abs(obj.vy);
@@ -789,6 +826,22 @@
       ctx.font = "800 13px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(b.label, b.x + b.w / 2, b.y + 48);
+    }
+
+    // Draw solid steel divider obstacles with hazard caps
+    for (const obs of obstacles) {
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(obs.x + 0.75, obs.y + 0.75, obs.w - 1.5, obs.h - 1.5);
+
+      // Yellow hazard top cap
+      ctx.fillStyle = "#f5b301";
+      ctx.fillRect(obs.x, obs.y, obs.w, 8);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(obs.x + 5, obs.y, 4, 8);
+      ctx.fillRect(obs.x + 13, obs.y, 4, 8);
     }
   }
 
