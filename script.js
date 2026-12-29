@@ -212,8 +212,10 @@
       playTone(280, 0.09, "triangle", 0.06, 130);
       if (crane.attached) {
         const obj = crane.attached;
-        obj.vx = crane.vx * 0.45 + crane.angleVel * crane.cableLen * 0.45;
+        const swingTangential = crane.angleVel * crane.cableLen;
+        obj.vx = crane.vx * 0.55 + swingTangential * 0.75;
         obj.vy = 20;
+        obj.angVel = crane.angleVel * 0.9;
         obj.attached = false;
         crane.attached = null;
       }
@@ -256,7 +258,10 @@
       vx: 0,
       vy: 0,
       angle: 0,
-      mass: type === "steel" ? 1.25 : type === "hazard" ? 1.05 : isGold ? 0.9 : 1.0,
+      angVel: 0,
+      mass: type === "steel" ? 1.45 : type === "hazard" ? 1.1 : isGold ? 0.9 : 1.05,
+      restitution: type === "steel" ? 0.2 : type === "hazard" ? 0.28 : 0.25,
+      friction: type === "steel" ? 0.78 : 0.84,
       value: isGold ? 250 : type === "hazard" ? 180 : 120,
       attached: false,
       dropStartY: FLOOR_Y,
@@ -410,7 +415,7 @@
       }
     }
 
-    // Update items
+    // Update items with realistic momentum, friction, angular velocity & collisions
     for (let i = items.length - 1; i >= 0; i--) {
       const obj = items[i];
       obj.pulse += dt * 4;
@@ -420,30 +425,47 @@
         obj.y = crane.headY + obj.h * 0.52 + 10;
         obj.vx = 0;
         obj.vy = 0;
-        obj.angle = crane.angle * 0.7;
+        obj.angle = crane.angle * 0.75;
+        obj.angVel = 0;
         obj.dropStartY = Math.min(obj.dropStartY, obj.y);
         continue;
       }
 
-      // Gravity & drag
-      obj.vy += 680 * dt;
-      obj.vx *= Math.pow(0.45, dt);
+      const halfW = obj.w / 2;
+      const halfH = obj.h / 2;
+      const onFloor = obj.y + halfH >= FLOOR_Y - 1.5;
+
+      // Gravity & air drag
+      obj.vy += 760 * dt;
+      if (!onFloor) {
+        const airDrag = Math.pow(0.88, dt);
+        obj.vx *= airDrag;
+        obj.angVel *= Math.pow(0.65, dt);
+      }
+
+      // Integrate linear & angular motion
       obj.x += obj.vx * dt;
       obj.y += obj.vy * dt;
-      obj.angle *= Math.pow(0.08, dt);
+      obj.angle += obj.angVel * dt;
 
-      // Walls
-      const halfW = obj.w / 2;
+      // Left / Right wall collision boundaries
       if (obj.x < halfW + 10) {
         obj.x = halfW + 10;
-        obj.vx *= -0.45;
+        obj.vx = Math.abs(obj.vx) * obj.restitution;
+        obj.angVel *= -0.5;
       } else if (obj.x > W - halfW - 10) {
         obj.x = W - halfW - 10;
-        obj.vx *= -0.45;
+        obj.vx = -Math.abs(obj.vx) * obj.restitution;
+        obj.angVel *= -0.5;
+      }
+
+      // Ceiling boundary (under gantry rail)
+      if (obj.y < RAIL_Y + halfH + 6) {
+        obj.y = RAIL_Y + halfH + 6;
+        obj.vy = Math.abs(obj.vy) * obj.restitution;
       }
 
       // Floor / bin collision
-      const halfH = obj.h / 2;
       if (obj.y + halfH >= FLOOR_Y) {
         const impactSpeed = Math.abs(obj.vy);
         obj.y = FLOOR_Y - halfH;
@@ -495,9 +517,72 @@
           addParticles(obj.x, FLOOR_Y - 2, "#cbd5e1", 6, 80);
           playTone(120, 0.06, "triangle", 0.04, 70);
         }
-        obj.vy = -obj.vy * 0.22;
-        if (Math.abs(obj.vy) < 35) obj.vy = 0;
+
+        // Surface bounce & concrete friction
+        obj.vy = -obj.vy * obj.restitution;
+        if (Math.abs(obj.vy) < 32) obj.vy = 0;
+
+        // Realistic sliding friction on floor
+        const surfaceFric = Math.pow(0.08 * obj.friction, dt);
+        obj.vx *= surfaceFric;
+        if (Math.abs(obj.vx) < 4) obj.vx = 0;
+
+        // Righting torque so crates settle flat on the floor
+        obj.angVel += -obj.angle * 18 * dt;
+        obj.angVel *= Math.pow(0.05, dt);
+        if (Math.abs(obj.angle) < 0.02 && Math.abs(obj.angVel) < 0.05) {
+          obj.angle = 0;
+          obj.angVel = 0;
+        }
+
         obj.dropStartY = obj.y;
+      }
+    }
+
+    // Crate-to-crate collision resolution (momentum transfer & separation)
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i];
+        const b = items[j];
+        if (a.attached && b.attached) continue;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const overlapX = (a.w + b.w) * 0.5 - Math.abs(dx);
+        const overlapY = (a.h + b.h) * 0.5 - Math.abs(dy);
+
+        if (overlapX > 0 && overlapY > 0) {
+          const totalMass = a.mass + b.mass;
+          const aShare = a.attached ? 0 : b.attached ? 1 : b.mass / totalMass;
+          const bShare = b.attached ? 0 : a.attached ? 1 : a.mass / totalMass;
+          const e = Math.min(a.restitution, b.restitution);
+
+          if (overlapX < overlapY) {
+            const nx = dx >= 0 ? 1 : -1;
+            a.x -= nx * overlapX * aShare;
+            b.x += nx * overlapX * bShare;
+
+            const rvx = b.vx - a.vx;
+            const velAlongNormal = rvx * nx;
+            if (velAlongNormal < 0) {
+              const jImp = (-(1 + e) * velAlongNormal) / (1 / a.mass + 1 / b.mass);
+              if (!a.attached) a.vx -= (jImp / a.mass) * nx;
+              if (!b.attached) b.vx += (jImp / b.mass) * nx;
+            }
+          } else {
+            const ny = dy >= 0 ? 1 : -1;
+            a.y -= ny * overlapY * aShare;
+            b.y += ny * overlapY * bShare;
+
+            const rvy = b.vy - a.vy;
+            const velAlongNormal = rvy * ny;
+            if (velAlongNormal < 0) {
+              const jImp = (-(1 + e) * velAlongNormal) / (1 / a.mass + 1 / b.mass);
+              if (!a.attached) a.vy -= (jImp / a.mass) * ny;
+              if (!b.attached) b.vy += (jImp / b.mass) * ny;
+            }
+          }
+        }
       }
     }
 
