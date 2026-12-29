@@ -496,6 +496,35 @@
       crane.headY = RAIL_Y + Math.cos(crane.angle) * crane.cableLen;
     }
 
+    // Solid obstacle collision for crane head (prevents passing through barriers)
+    const headHalfW = 24;
+    const headHalfH = 12;
+    for (const obs of obstacles) {
+      const obsCx = obs.x + obs.w * 0.5;
+      const obsCy = obs.y + obs.h * 0.5;
+      const dx = crane.headX - obsCx;
+      const dy = crane.headY - obsCy;
+      const overlapX = (headHalfW + obs.w * 0.5) - Math.abs(dx);
+      const overlapY = (headHalfH + obs.h * 0.5) - Math.abs(dy);
+
+      if (overlapX > 0 && overlapY > 0) {
+        if (overlapX < overlapY) {
+          const nx = dx >= 0 ? 1 : -1;
+          crane.headX += nx * overlapX;
+          crane.x += nx * overlapX * 0.65;
+          crane.vx *= -0.15;
+          crane.angleVel *= -0.2;
+        } else {
+          const ny = dy >= 0 ? 1 : -1;
+          crane.headY += ny * overlapY;
+          crane.cableLen = Math.max(
+            crane.minLen,
+            Math.min(crane.maxLen, (crane.headY - RAIL_Y) / Math.max(0.2, Math.cos(crane.angle)))
+          );
+        }
+      }
+    }
+
     // Distance-based magnetic attraction / repulsion force
     if (crane.magnetOn && !crane.attached) {
       const magnetRadius = 155;
@@ -545,6 +574,37 @@
         obj.angle = crane.angle * 0.75;
         obj.angVel = 0;
         obj.dropStartY = Math.min(obj.dropStartY, obj.y);
+
+        // Keep attached cargo solid against obstacles (no penetrating barriers)
+        const aHalfW = obj.w / 2;
+        const aHalfH = obj.h / 2;
+        for (const obs of obstacles) {
+          const obsCx = obs.x + obs.w * 0.5;
+          const obsCy = obs.y + obs.h * 0.5;
+          const dx = obj.x - obsCx;
+          const dy = obj.y - obsCy;
+          const overlapX = (aHalfW + obs.w * 0.5) - Math.abs(dx);
+          const overlapY = (aHalfH + obs.h * 0.5) - Math.abs(dy);
+
+          if (overlapX > 0 && overlapY > 0) {
+            if (overlapX < overlapY) {
+              const nx = dx >= 0 ? 1 : -1;
+              obj.x += nx * overlapX;
+              crane.headX += nx * overlapX;
+              crane.x += nx * overlapX * 0.65;
+              crane.vx *= -0.15;
+              crane.angleVel *= -0.2;
+            } else {
+              const ny = dy >= 0 ? 1 : -1;
+              obj.y += ny * overlapY;
+              crane.headY += ny * overlapY;
+              crane.cableLen = Math.max(
+                crane.minLen,
+                Math.min(crane.maxLen, (crane.headY - RAIL_Y) / Math.max(0.2, Math.cos(crane.angle)))
+              );
+            }
+          }
+        }
         continue;
       }
 
@@ -1206,6 +1266,48 @@
     ctx.restore();
 
     ctx.restore();
+
+    // Draw realistic steel chain connecting magnet head to attached cargo
+    if (crane.attached) {
+      const obj = crane.attached;
+      const x1 = crane.headX;
+      const y1 = crane.headY + 13;
+      const x2 = obj.x;
+      const y2 = obj.y - obj.h * 0.5;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+      const links = Math.max(3, Math.round(dist / 7));
+
+      ctx.save();
+      ctx.translate(x1, y1);
+      ctx.rotate(angle);
+
+      for (let i = 0; i <= links; i++) {
+        const lx = (dist * i) / links;
+        const isFlat = i % 2 === 0;
+        ctx.strokeStyle = i % 2 === 0 ? "#cbd5e1" : "#94a3b8";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        if (isFlat) {
+          ctx.ellipse(lx, 0, 5.2, 3.0, 0, 0, Math.PI * 2);
+        } else {
+          ctx.ellipse(lx, 0, 3.8, 1.5, 0, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Anchor shackle ring on cargo top
+      ctx.save();
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x2, y2 + 2, 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawItems() {
