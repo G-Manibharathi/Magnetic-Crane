@@ -11,6 +11,8 @@
   const scoreVal = document.getElementById("scoreVal");
   const bestVal = document.getElementById("bestVal");
   const levelVal = document.getElementById("levelVal");
+  const progressVal = document.getElementById("progressVal");
+  const durabilityVal = document.getElementById("durabilityVal");
   const timeVal = document.getElementById("timeVal");
   const livesVal = document.getElementById("livesVal");
   const magnetPill = document.getElementById("magnetPill");
@@ -479,6 +481,15 @@
     scoreVal.textContent = score;
     bestVal.textContent = bestScore;
     levelVal.textContent = level;
+    const cfg = getLevelConfig(level);
+    progressVal.textContent = cfg ? `${levelDelivered}/${cfg.goal}` : `${sortedCount}`;
+    const dur = crane.attached
+      ? crane.attached.durability
+      : items.length > 0
+        ? items.reduce((s, it) => s + it.durability, 0) / items.length
+        : 100;
+    durabilityVal.textContent = `${Math.round(dur)}%`;
+    durabilityVal.style.color = dur > 60 ? "#22c55e" : dur > 35 ? "#f59e0b" : "#ef4444";
     timeVal.textContent = Math.max(0, Math.ceil(timeLeft));
     timeVal.classList.toggle("low-time", state === "playing" && timeLeft <= 15);
     livesVal.textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(Math.max(0, 3 - lives));
