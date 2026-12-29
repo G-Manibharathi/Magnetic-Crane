@@ -45,6 +45,7 @@
   const restartBtn = document.getElementById("restartBtn");
   const muteBtn = document.getElementById("muteBtn");
   const pauseBtn = document.getElementById("pauseBtn");
+  const restartHudBtn = document.getElementById("restartHudBtn");
   const touchMagnetBtn = document.getElementById("touchMagnetBtn");
 
   const STORAGE_KEY = "magnetic_crane_best_v1";
@@ -1720,6 +1721,7 @@
   restartPauseBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
   pauseBtn.addEventListener("click", togglePause);
+  restartHudBtn.addEventListener("click", startGame);
   muteBtn.addEventListener("click", () => {
     muted = !muted;
     muteBtn.textContent = muted ? "🔇" : "🔊";
