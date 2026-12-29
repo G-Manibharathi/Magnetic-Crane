@@ -360,9 +360,21 @@
     crane.headX = crane.x + Math.sin(crane.angle) * crane.cableLen;
     crane.headY = RAIL_Y + Math.cos(crane.angle) * crane.cableLen;
 
-    // Keep head above floor
-    if (crane.headY > FLOOR_Y - 22) {
-      crane.cableLen = Math.min(crane.cableLen, FLOOR_Y - 22 - RAIL_Y);
+    // Keep crane head strictly inside the playable area (even during sway)
+    const headMarginX = 36;
+    if (crane.headX < headMarginX) {
+      crane.headX = headMarginX;
+      crane.angle = Math.asin(Math.max(-1, (crane.headX - crane.x) / crane.cableLen));
+      crane.angleVel = Math.max(0, crane.angleVel);
+    } else if (crane.headX > W - headMarginX) {
+      crane.headX = W - headMarginX;
+      crane.angle = Math.asin(Math.min(1, (crane.headX - crane.x) / crane.cableLen));
+      crane.angleVel = Math.min(0, crane.angleVel);
+    }
+    if (crane.headY < RAIL_Y + 34) {
+      crane.headY = RAIL_Y + 34;
+    } else if (crane.headY > FLOOR_Y - 22) {
+      crane.cableLen = Math.max(crane.minLen, Math.min(crane.cableLen, FLOOR_Y - 22 - RAIL_Y));
       crane.headY = RAIL_Y + Math.cos(crane.angle) * crane.cableLen;
     }
 
@@ -994,13 +1006,13 @@
     requestAnimationFrame(loop);
   }
 
-  // Keyboard events
+  // Keyboard events (WASD + Arrow keys)
   window.addEventListener("keydown", (e) => {
     const code = e.code;
-    if (code === "ArrowLeft" || code === "KeyA") keys.left = true;
-    if (code === "ArrowRight" || code === "KeyD") keys.right = true;
-    if (code === "ArrowUp" || code === "KeyW") keys.up = true;
-    if (code === "ArrowDown" || code === "KeyS") keys.down = true;
+    if (code === "ArrowLeft" || code === "KeyA") { e.preventDefault(); keys.left = true; }
+    if (code === "ArrowRight" || code === "KeyD") { e.preventDefault(); keys.right = true; }
+    if (code === "ArrowUp" || code === "KeyW") { e.preventDefault(); keys.up = true; }
+    if (code === "ArrowDown" || code === "KeyS") { e.preventDefault(); keys.down = true; }
     if (code === "Space") {
       e.preventDefault();
       if (state === "start") startGame();
@@ -1018,6 +1030,10 @@
     if (code === "ArrowRight" || code === "KeyD") keys.right = false;
     if (code === "ArrowUp" || code === "KeyW") keys.up = false;
     if (code === "ArrowDown" || code === "KeyS") keys.down = false;
+  });
+
+  window.addEventListener("blur", () => {
+    keys.left = keys.right = keys.up = keys.down = false;
   });
 
   // Canvas click toggles magnet during gameplay
