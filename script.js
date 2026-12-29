@@ -412,7 +412,9 @@
       return;
     }
 
-    level = 1 + Math.floor(sortedCount / 6);
+    if (level > 3) {
+      level = 4 + Math.floor(Math.max(0, sortedCount - 5) / 6);
+    }
 
     // Update moving obstacles (Level 3+)
     const tObs = performance.now() * 0.001;
@@ -667,6 +669,10 @@
               score += pts;
               addPopup(obj.x, FLOOR_Y - 36, `WRONG +${pts}`, "#f87171");
               playTone(170, 0.18, "sawtooth", 0.07, 110);
+              if (level <= 3) {
+                // Keep puzzle completable by respawning the misplaced crate
+                spawnItem(obj.type, obj.type === "steel" ? 650 : 305);
+              }
             }
             items.splice(i, 1);
             updateHUD();
