@@ -94,6 +94,14 @@
     { x: 600, y: 250, w: 105, h: 20 },
     { x: 405, y: 175, w: 150, h: 18 },
   ];
+  const level3Obstacles = [
+    ...baseObstacles,
+    // Moving horizontal steel beams
+    { x: 260, y: 210, w: 120, h: 20, moveAxis: "x", baseX: 260, amp: 85, speed: 1.5, phase: 0 },
+    { x: 580, y: 285, w: 120, h: 20, moveAxis: "x", baseX: 580, amp: 85, speed: 1.8, phase: Math.PI },
+    // Moving vertical center gate
+    { x: 471, y: 240, w: 18, h: 120, moveAxis: "y", baseY: 240, amp: 70, speed: 1.4, phase: 0.5 },
+  ];
   let obstacles = baseObstacles;
 
   // Input state
@@ -167,11 +175,11 @@
     level = lvl;
     levelDelivered = 0;
     combo = 1;
-    timeLeft = lvl === 1 ? 90 : lvl === 2 ? 90 : 60;
+    timeLeft = lvl <= 3 ? 90 : 60;
     spawnTimer = 1.2;
     screenShake = 0;
 
-    obstacles = lvl === 2 ? level2Obstacles : baseObstacles;
+    obstacles = (lvl === 2 ? level2Obstacles : lvl === 3 ? level3Obstacles : baseObstacles).map((o) => ({ ...o }));
 
     crane.x = W / 2;
     crane.vx = 0;
@@ -194,6 +202,10 @@
       // Level 2 Routing Puzzle: 2 cargo, 2 targets, more static obstacles
       spawnItem("steel", 650);
       spawnItem("copper", 305);
+    } else if (lvl === 3) {
+      // Level 3 Moving Obstacles: 2 cargo, 2 targets
+      spawnItem("steel", 665);
+      spawnItem("copper", 295);
     } else {
       spawnItem("steel", 270);
       spawnItem("copper", 670);
@@ -402,12 +414,22 @@
 
     level = 1 + Math.floor(sortedCount / 6);
 
-    // Spawn timer (disabled during Level 1 tutorial and Level 2 puzzle)
-    if (level > 2) {
+    // Update moving obstacles (Level 3+)
+    const tObs = performance.now() * 0.001;
+    for (const obs of obstacles) {
+      if (obs.moveAxis === "x") {
+        obs.x = obs.baseX + Math.sin(tObs * obs.speed + obs.phase) * obs.amp;
+      } else if (obs.moveAxis === "y") {
+        obs.y = obs.baseY + Math.sin(tObs * obs.speed + obs.phase) * obs.amp;
+      }
+    }
+
+    // Spawn timer (disabled during Levels 1–3)
+    if (level > 3) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnItem();
-        spawnTimer = Math.max(1.5, 3.2 - (level - 2) * 0.25);
+        spawnTimer = Math.max(1.5, 3.2 - (level - 3) * 0.25);
       }
     }
 
@@ -615,6 +637,10 @@
                 return;
               }
               if (level === 2 && levelDelivered >= 2) {
+                completeLevel();
+                return;
+              }
+              if (level === 3 && levelDelivered >= 2) {
                 completeLevel();
                 return;
               }
@@ -1294,14 +1320,16 @@
     drawParticles();
     drawPopups();
 
-    // Level 1 & Level 2 instruction banners
-    if (state === "playing" && (level === 1 || level === 2)) {
+    // Level 1–3 instruction banners
+    if (state === "playing" && level <= 3) {
       const bannerText = level === 1
         ? "TUTORIAL: Move with WASD / Arrows  •  Attract the steel crate  •  Lower gently into STEEL BAY  •  Space: Attract / Repel"
-        : `LEVEL 2: Route both crates around the steel barriers  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`;
+        : level === 2
+          ? `LEVEL 2: Route both crates around the steel barriers  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`
+          : `LEVEL 3: Dodge the moving barriers!  •  Steel → Left Bay  •  Copper → Right Bay  (${levelDelivered}/2)`;
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-      ctx.strokeStyle = level === 1 ? "#3b82f6" : "#f59e0b";
+      ctx.strokeStyle = level === 1 ? "#3b82f6" : level === 2 ? "#f59e0b" : "#f97316";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(140, 88, W - 280, 38, 10);
