@@ -19,6 +19,13 @@
 
   const startOverlay = document.getElementById("startOverlay");
   const pauseOverlay = document.getElementById("pauseOverlay");
+  const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
+  const levelCompleteTitle = document.getElementById("levelCompleteTitle");
+  const levelCompleteMsg = document.getElementById("levelCompleteMsg");
+  const lcScore = document.getElementById("lcScore");
+  const lcLevel = document.getElementById("lcLevel");
+  const lcBest = document.getElementById("lcBest");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const endTitle = document.getElementById("endTitle");
   const finalScore = document.getElementById("finalScore");
@@ -145,14 +152,11 @@
   let particles = [];
   let popups = [];
 
-  function resetGame() {
-    score = 0;
-    sortedCount = 0;
+  function setupLevel(lvl) {
+    level = lvl;
     combo = 1;
-    level = 1;
-    timeLeft = 60;
-    lives = 3;
-    spawnTimer = 0.6;
+    timeLeft = lvl === 1 ? 90 : 60;
+    spawnTimer = 1.2;
     screenShake = 0;
 
     crane.x = W / 2;
@@ -162,18 +166,49 @@
     crane.angleVel = 0;
     crane.magnetOn = true;
     crane.magnetMode = "attract";
+    crane.colorBlend = 0;
     crane.attached = null;
 
     items = [];
     particles = [];
     popups = [];
 
-    // Seed initial scrap items
-    spawnItem("steel", 260);
-    spawnItem("copper", 680);
-    spawnItem("steel", 340);
+    if (lvl === 1) {
+      // Level 1 Tutorial: single target steel crate
+      spawnItem("steel", 310);
+    } else {
+      spawnItem("steel", 270);
+      spawnItem("copper", 670);
+      spawnItem("steel", 340);
+    }
 
     updateHUD();
+  }
+
+  function resetGame() {
+    score = 0;
+    sortedCount = 0;
+    lives = 3;
+    setupLevel(1);
+  }
+
+  function completeLevel() {
+    state = "levelComplete";
+    crane.attached = null;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+    }
+    levelCompleteTitle.textContent = `LEVEL ${level} COMPLETE`;
+    levelCompleteMsg.textContent = level === 1
+      ? "Tutorial cleared! Ready for the full sorting shift?"
+      : "Great shift! Ready for the next level?";
+    lcScore.textContent = score;
+    lcLevel.textContent = level;
+    lcBest.textContent = bestScore;
+    updateHUD();
+    levelCompleteOverlay.classList.remove("hidden");
+    playTone(523, 0.14, "triangle", 0.09, 784);
   }
 
   function startGame() {
@@ -182,7 +217,16 @@
     state = "playing";
     startOverlay.classList.add("hidden");
     pauseOverlay.classList.add("hidden");
+    levelCompleteOverlay.classList.add("hidden");
     gameOverOverlay.classList.add("hidden");
+    lastTime = performance.now();
+  }
+
+  function startNextLevel() {
+    ensureAudio();
+    setupLevel(level + 1);
+    state = "playing";
+    levelCompleteOverlay.classList.add("hidden");
     lastTime = performance.now();
   }
 
@@ -340,11 +384,13 @@
 
     level = 1 + Math.floor(sortedCount / 6);
 
-    // Spawn timer
-    spawnTimer -= dt;
-    if (spawnTimer <= 0) {
-      spawnItem();
-      spawnTimer = Math.max(1.5, 3.2 - (level - 1) * 0.25);
+    // Spawn timer (disabled during Level 1 tutorial)
+    if (level > 1) {
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnItem();
+        spawnTimer = Math.max(1.5, 3.2 - (level - 1) * 0.25);
+      }
     }
 
     // Smoothly animate color blend between blue (attract) and orange (repel)
@@ -545,6 +591,10 @@
               if (obj.isGold) timeLeft = Math.min(99, timeLeft + 5);
               items.splice(i, 1);
               updateHUD();
+              if (level === 1 && sortedCount >= 1) {
+                completeLevel();
+                return;
+              }
               continue;
             } else if (obj.type === "hazard") {
               explodeAt(obj.x, obj.y, "TOO FAST! -1 LIFE");
@@ -1221,6 +1271,28 @@
     drawParticles();
     drawPopups();
 
+    // Level 1 tutorial instruction banner
+    if (state === "playing" && level === 1) {
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+      ctx.strokeStyle = "#3b82f6";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(150, 88, W - 300, 38, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "700 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        "TUTORIAL: Move with WASD / Arrows  •  Attract the steel crate  •  Lower gently into STEEL BAY  •  Space: Attract / Repel",
+        W / 2,
+        112
+      );
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -1283,6 +1355,7 @@
 
   // Buttons
   startBtn.addEventListener("click", startGame);
+  nextLevelBtn.addEventListener("click", startNextLevel);
   resumeBtn.addEventListener("click", togglePause);
   restartPauseBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
